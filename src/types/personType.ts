@@ -3,13 +3,9 @@ import type { Account } from "@/db/schema/tbl_account";
 // ==========================================
 // 1. ACCOUNT ROLE / STATUS
 // ==========================================
-
 export type PersonRole = Account["ac_role"];
-
 export type PersonStatus = 0 | 1;
-
 export type PersonStatusFilter = "all" | "active" | "inactive";
-
 export type PersonRoleFilter = "all" | PersonRole;
 
 type PersonDatabaseFields = Pick<
@@ -43,29 +39,36 @@ export type PersonItem = PersonDatabaseFields & {
   ps_name_type?: string | null;
   ac_birthday: string | null;
   ac_nickname: string | null;
-  img_profile?: string | null;
+  ac_address?: string | null;
+  ac_certificate_number?: string | null;
+  rfid?: string | null;
 };
+
+// ==========================================
+// 2. POSITION TYPE BREAKDOWN COUNT
+// ==========================================
+export interface PositionTypeCountItem {
+  ps_type_id: number | null;
+  ps_name_type: string;
+  count: number;
+}
 
 // ==========================================
 // 3. QUERY PARAMETERS
 // ==========================================
-
 export interface PersonQueryParams {
   page?: number;
   limit?: number;
-
   search?: string;
-
   status?: PersonStatusFilter;
   role?: PersonRoleFilter;
-
+  ps_type_id?: number | "unassigned";
   dep_id?: number;
 }
 
 // ==========================================
 // 4. PAGINATION
 // ==========================================
-
 export interface PersonPagination {
   page: number;
   limit: number;
@@ -76,30 +79,23 @@ export interface PersonPagination {
 // ==========================================
 // 5. STATISTICS
 // ==========================================
-
 export interface PersonStats {
   total: number;
   active: number;
   inactive: number;
+  positionTypeCounts: PositionTypeCountItem[];
 }
 
 // ==========================================
 // 6. API RESPONSE
 // ==========================================
-
 export interface PersonListResponse {
   success: true;
   message: string;
-
   data: PersonItem[];
-
   pagination: PersonPagination;
   stats: PersonStats;
 }
-
-// ==========================================
-// 7. API ERROR RESPONSE
-// ==========================================
 
 export interface PersonErrorResponse {
   success: false;
@@ -109,24 +105,8 @@ export interface PersonErrorResponse {
 export type PersonApiResponse = PersonListResponse | PersonErrorResponse;
 
 // ==========================================
-// 8. COMPONENT PROPS
+// 7. DEFAULT VALUES
 // ==========================================
-
-export interface PersonListProps {
-  data: PersonItem[];
-  isLoading?: boolean;
-
-  pagination?: PersonPagination;
-  stats?: PersonStats;
-
-  onEdit?: (person: PersonItem) => void;
-  onView?: (person: PersonItem) => void;
-}
-
-// ==========================================
-// 9. DEFAULT VALUES
-// ==========================================
-
 export const DEFAULT_PERSON_PAGINATION: PersonPagination = {
   page: 1,
   limit: 10,
@@ -138,20 +118,18 @@ export const DEFAULT_PERSON_STATS: PersonStats = {
   total: 0,
   active: 0,
   inactive: 0,
+  positionTypeCounts: [],
 };
 
-// ==========================================
-// 10. DEFAULT FILTERS
-// ==========================================
-
-export const DEFAULT_PERSON_QUERY: Required<Omit<PersonQueryParams, "dep_id">> =
-  {
-    page: 1,
-    limit: 10,
-    search: "",
-    status: "all",
-    role: "all",
-  };
+export const DEFAULT_PERSON_QUERY: Required<
+  Omit<PersonQueryParams, "dep_id" | "ps_type_id">
+> = {
+  page: 1,
+  limit: 10,
+  search: "",
+  status: "all",
+  role: "all",
+};
 
 export type PersonDetail = {
   ac_id: number;

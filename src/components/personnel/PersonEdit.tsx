@@ -3,72 +3,76 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BadgeCheck,
   BriefcaseBusiness,
   Building2,
+  Camera,
   CheckCircle2,
   ContactRound,
-  Fingerprint,
-  LoaderCircle,
-  LockKeyhole,
-  ImagePlus,
-  UploadCloud,
-  Trash2,
-  Camera,
-  Radio,
-  Mail,
-  Phone,
-  Save,
-  ShieldCheck,
-  UserRound,
-  XCircle,
-  KeyRound,
   Eye,
   EyeOff,
+  Fingerprint,
+  ImagePlus,
+  KeyRound,
+  Layers,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+  Phone,
+  Radio,
+  Save,
+  ShieldCheck,
+  Trash2,
+  UploadCloud,
+  UserRound,
+  UserRoundCog,
+  XCircle,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { api, ApiError } from "@/lib/api";
-import { PersonDetail } from "@/types/personType";
-import { editSchema } from "@/validations/personSchema";
-import { formatPhone, formatPhoneInput } from "@/utils/formatter";
-import PnameSelect from "../form/PnameSelect";
-import PnameSelectEng from "../form/PnameSelectEng";
-import DatePickerField from "../form/DatePickerField";
-import SearchableSelect from "../form/SearchableSelect";
-import AccountRoleSelect from "../form/AccountRoleSelect";
+
+import RoleAccessSelector from "@/components/common/RoleAccessSelector";
+import SearchableDropdown, {
+  type DropdownOption,
+} from "@/components/common/SearchableDropdown";
 import ProfileImageCropper, {
   type ProfileImageCropperRef,
 } from "@/components/form/ProfileImageCropper";
+import { useRouter } from "@/i18n/navigation";
+import { api, ApiError, BASE_PATH } from "@/lib/api";
+import type { PersonDetail, PersonRole } from "@/types/personType";
+import { formatCid, formatPhoneInput } from "@/utils/formatter";
+import { editSchema } from "@/validations/personSchema";
+import DatePickerField from "../form/DatePickerField";
+import PnameSelect from "../form/PnameSelect";
+import PnameSelectEng from "../form/PnameSelectEng";
 
-type PersonWithImage = PersonDetail & {
+type PersonEditRecord = PersonDetail & {
   img_profile?: string | null;
   rfid?: string | null;
+  ac_cid?: string | null;
 };
+
 const MAX_PROFILE_SIZE = 2 * 1024 * 1024;
 const VALID_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-function toProfileSrc(url: string): string {
-  // Next.js app uses basePath /person-yth.
-  if (/^https?:\/\//i.test(url) || url.startsWith("blob:")) return url;
-  if (url.startsWith("/person-yth/")) return url;
-  return `/person-yth/${url.replace(/^\/+/, "")}`;
-}
+type Option = {
+  id?: number | string;
+  name?: string;
+  value?: number | string;
+  label?: string;
+  description?: string;
+  disabled?: boolean;
+};
 
-type Option = { id: number; name: string };
-
-// Keep default props stable across renders. `positionTypes = []` inline
-// creates a new array on every render and previously retriggered the fetch effect.
 const EMPTY_OPTIONS: Option[] = [];
 
-// Share an in-flight request across React StrictMode effect remounts (dev).
-// The promise is cleared after the request settles, so a later page visit can refresh.
 let pendingPositionTypes: Promise<Option[]> | null = null;
 
 function fetchPositionTypes(): Promise<Option[]> {
@@ -90,9 +94,56 @@ function fetchPositionTypes(): Promise<Option[]> {
   return pendingPositionTypes;
 }
 
+function resolveAvatarUrl(rawUrl: string | null | undefined): string | null {
+  const cleaned = rawUrl?.trim();
+  if (!cleaned) return null;
+  if (/^https?:\/\//i.test(cleaned) || cleaned.startsWith("blob:")) {
+    return cleaned;
+  }
+  if (cleaned.startsWith(`${BASE_PATH}/`)) {
+    return cleaned;
+  }
+  return `${BASE_PATH}/${cleaned.replace(/^\/+/, "")}`;
+}
+
+function toDropdownOptions(items: readonly Option[]): DropdownOption[] {
+  const seen = new Set<string>();
+  const result: DropdownOption[] = [];
+
+  for (const item of items) {
+    const rawValue =
+      item.value !== undefined && item.value !== null
+        ? item.value
+        : item.id !== undefined && item.id !== null
+          ? item.id
+          : "";
+
+    const rawLabel =
+      typeof item.label === "string"
+        ? item.label
+        : typeof item.name === "string"
+          ? item.name
+          : "";
+
+    const value = String(rawValue).trim();
+    const label = rawLabel.trim();
+
+    if (!value || !label || seen.has(value)) continue;
+    seen.add(value);
+
+    result.push({
+      value,
+      label,
+      description: item.description,
+      disabled: item.disabled,
+    });
+  }
+
+  return result;
+}
+
 type PersonEditProps = {
   personId: number | string;
-  /** Route within the Next.js app, without basePath. */
   backHref?: string;
   departments?: Option[];
   positions?: Option[];
@@ -117,7 +168,7 @@ type FormData = {
   dep_id: string;
   ps_id: string;
   ps_type_id: string;
-  ac_role: "admin" | "member" | "user";
+  ac_role: PersonRole;
   level: string;
   ac_active: "0" | "1";
 };
@@ -146,19 +197,18 @@ const INITIAL_FORM: FormData = {
 };
 
 type FieldErrors = Partial<Record<keyof FormData, string>>;
+
 const nullable = (value: string | null | undefined): string | null => {
   return value?.trim() || null;
 };
 
 const idOrNull = (value: string | null | undefined): number | null => {
   if (!value?.trim()) return null;
-
   const id = Number(value);
-
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
-function toForm(item: PersonWithImage): FormData {
+function toForm(item: PersonEditRecord): FormData {
   return {
     ac_pname: item.ac_pname ?? "",
     ac_fname: item.ac_fname ?? "",
@@ -185,35 +235,100 @@ function toForm(item: PersonWithImage): FormData {
   };
 }
 
-function Card({
-  icon,
-  title,
-  subtitle,
-  children,
-}: {
+function extractServerErrors(details: unknown): {
+  fieldErrors: FieldErrors;
+  firstMessage?: string;
+} {
+  const fieldErrors: FieldErrors = {};
+  let firstMessage: string | undefined;
+
+  if (!details || typeof details !== "object") {
+    return { fieldErrors };
+  }
+
+  const record = details as Record<string, unknown>;
+  const nested =
+    record.fieldErrors && typeof record.fieldErrors === "object"
+      ? (record.fieldErrors as Record<string, unknown>)
+      : record;
+
+  for (const [field, messages] of Object.entries(nested)) {
+    const msg =
+      Array.isArray(messages) && typeof messages[0] === "string"
+        ? messages[0]
+        : typeof messages === "string"
+          ? messages
+          : undefined;
+
+    if (msg) {
+      if (!firstMessage) firstMessage = msg;
+      if (field in INITIAL_FORM) {
+        fieldErrors[field as keyof FormData] = msg;
+      }
+    }
+  }
+
+  return { fieldErrors, firstMessage };
+}
+
+// ======================================================
+// UI SUB-COMPONENTS
+// ======================================================
+
+interface FormSectionProps {
   icon: ReactNode;
+  stepNumber: string;
   title: string;
   subtitle: string;
+  accentBarClass: string;
+  headerBgClass: string;
+  iconBoxClass: string;
+  badgeClass: string;
   children: ReactNode;
-}) {
+}
+
+function FormSection({
+  icon,
+  stepNumber,
+  title,
+  subtitle,
+  accentBarClass,
+  headerBgClass,
+  iconBoxClass,
+  badgeClass,
+  children,
+}: FormSectionProps) {
   return (
-    <section className="relative overflow-visible rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-gray-900">
-      <div className="flex items-center gap-3 border-b border-slate-100 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-cyan-50/60 px-5 py-4 dark:border-slate-800 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-cyan-900/10">
-        <div className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-md shadow-indigo-600/15">
-          {icon}
+    <section className="shadow-theme-sm relative overflow-hidden rounded-2xl border border-gray-200/90 bg-white transition-all duration-300 hover:shadow-md dark:border-gray-800 dark:bg-gray-900">
+      <div className={`h-1.5 w-full ${accentBarClass}`} />
+
+      <div
+        className={`flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6 dark:border-gray-800 ${headerBgClass}`}
+      >
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${iconBoxClass}`}
+          >
+            {icon}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">
+              {title}
+            </h2>
+            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {subtitle}
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-            {title}
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {subtitle}
-          </p>
-        </div>
+
+        <span
+          className={`hidden shrink-0 rounded-full px-3 py-1 text-[11px] font-bold tracking-wider uppercase sm:inline-flex ${badgeClass}`}
+        >
+          ส่วนที่ {stepNumber}
+        </span>
       </div>
-      <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 sm:p-6">
-        {children}
-      </div>
+
+      <div className="p-5 sm:p-6">{children}</div>
     </section>
   );
 }
@@ -232,25 +347,30 @@ function Field({
   wide?: boolean;
 }) {
   return (
-    <label
-      className={`block min-w-0 space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}
-    >
-      <span className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+    <div className={`min-w-0 space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}>
+      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
         {label}
         {required && <span className="ml-1 text-rose-500">*</span>}
-      </span>
+      </label>
       {children}
       {error && (
-        <span className="block text-xs text-rose-600 dark:text-rose-400">
+        <p
+          role="alert"
+          className="text-xs font-medium text-rose-600 dark:text-rose-400"
+        >
           {error}
-        </span>
+        </p>
       )}
-    </label>
+    </div>
   );
 }
 
-const control =
-  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white dark:focus:border-indigo-500";
+const controlClass =
+  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white dark:focus:border-blue-400";
+
+// ======================================================
+// MAIN COMPONENT
+// ======================================================
 
 export default function PersonEdit({
   personId,
@@ -260,21 +380,50 @@ export default function PersonEdit({
   positionTypes = EMPTY_OPTIONS,
 }: PersonEditProps) {
   const router = useRouter();
-  const [person, setPerson] = useState<PersonWithImage | null>(null);
+  const [person, setPerson] = useState<PersonEditRecord | null>(null);
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
   const [initialForm, setInitialForm] = useState<FormData>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [availableTypes, setAvailableTypes] = useState<Option[]>(positionTypes);
+  const [fetchedPositionTypes, setFetchedPositionTypes] =
+    useState<Option[]>(EMPTY_OPTIONS);
 
-  // PROFILE IMAGE: keep existing unless a new file is chosen or removal is explicit.
+  const effectivePositionTypes =
+    positionTypes.length > 0 ? positionTypes : fetchedPositionTypes;
+
+  const departmentOptions = useMemo(
+    () => toDropdownOptions(departments),
+    [departments],
+  );
+  const positionOptions = useMemo(
+    () => toDropdownOptions(positions),
+    [positions],
+  );
+  const positionTypeOptions = useMemo(
+    () => toDropdownOptions(effectivePositionTypes),
+    [effectivePositionTypes],
+  );
+
+  // PROFILE IMAGE
   const cropperRef = useRef<ProfileImageCropperRef>(null);
   const [profileFile, setProfileFile] = useState<File | null>(null);
-  const [profilePreview, setProfilePreview] = useState("");
   const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [profileError, setProfileError] = useState("");
+
+  const profilePreview = useMemo(() => {
+    if (!profileFile) return "";
+    return URL.createObjectURL(profileFile);
+  }, [profileFile]);
+
+  useEffect(() => {
+    return () => {
+      if (profilePreview) {
+        URL.revokeObjectURL(profilePreview);
+      }
+    };
+  }, [profilePreview]);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -283,6 +432,8 @@ export default function PersonEdit({
   const [passwordError, setPasswordError] = useState("");
 
   const originalImageUrl = person?.img_profile?.trim() || null;
+  const resolvedExistingAvatar = resolveAvatarUrl(originalImageUrl);
+
   const imageChanged =
     profileFile !== null || (removeExistingImage && !!originalImageUrl);
   const dirty =
@@ -291,21 +442,13 @@ export default function PersonEdit({
     confirmPassword.length > 0 ||
     imageChanged;
 
-  useEffect(() => {
-    if (!profileFile) {
-      return;
-    }
-    const url = URL.createObjectURL(profileFile);
-    setProfilePreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [profileFile]);
-
   const handleProfileFileChange = (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const selected = event.target.files?.[0];
-    event.target.value = ""; // allow selecting the same file again
+    event.target.value = "";
     if (!selected) return;
+
     if (!VALID_IMAGE_TYPES.includes(selected.type)) {
       setProfileError("รองรับเฉพาะภาพ JPG, PNG และ WebP");
       return;
@@ -321,14 +464,12 @@ export default function PersonEdit({
 
   const undoImageChange = () => {
     setProfileFile(null);
-    setProfilePreview("");
     setRemoveExistingImage(false);
     setProfileError("");
   };
 
   const removeImage = () => {
     setProfileFile(null);
-    setProfilePreview("");
     setRemoveExistingImage(Boolean(originalImageUrl));
     setProfileError("");
   };
@@ -342,81 +483,92 @@ export default function PersonEdit({
   );
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+
     async function load() {
       setIsLoading(true);
       setLoadError("");
       try {
-        const response = await api.get<PersonWithImage>(
+        const response = await api.get<PersonEditRecord>(
           `/auth/person/${personId}`,
+          {
+            signal: controller.signal,
+            cache: "no-store",
+          },
         );
-        // This project's api.get returns an envelope containing `data`.
+
+        if (controller.signal.aborted) return;
+
         const record = response.data;
         if (!record || !record.ac_id) throw new Error("ไม่พบข้อมูลบุคลากร");
-        if (cancelled) return;
+
         const loaded = toForm(record);
         setPerson(record);
         setForm(loaded);
         setInitialForm(loaded);
         setProfileFile(null);
-        setProfilePreview("");
         setRemoveExistingImage(false);
         setProfileError("");
       } catch (error) {
-        if (cancelled) return;
+        if (
+          controller.signal.aborted ||
+          (error instanceof Error && error.name === "AbortError")
+        ) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          window.location.replace(
+            new URL(`${BASE_PATH}/`, window.location.origin).toString(),
+          );
+          return;
+        }
         setLoadError(
           error instanceof Error ? error.message : "โหลดข้อมูลไม่สำเร็จ",
         );
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
+
     void load();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [personId]);
 
   useEffect(() => {
-    // Parent-supplied options take precedence; avoid requesting the endpoint.
-    if (positionTypes.length > 0) {
-      setAvailableTypes(positionTypes);
-      return;
-    }
+    if (positionTypes.length > 0) return;
 
     let cancelled = false;
 
     void fetchPositionTypes()
       .then((options) => {
-        if (!cancelled) setAvailableTypes(options);
+        if (!cancelled) setFetchedPositionTypes(options);
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           console.error("[PERSON_EDIT_POSITION_TYPES]", error);
-          // Keep the numeric-ID fallback rather than fetching on each render.
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [positionTypes]);
+  }, [positionTypes.length]);
 
   const goBack = () => {
     if (isSaving) return;
     if (
       dirty &&
       !window.confirm("มีข้อมูลที่ยังไม่ได้บันทึก ต้องการออกจากหน้านี้หรือไม่?")
-    )
+    ) {
       return;
+    }
     router.push(backHref);
   };
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSaving) return;
-    // RFID is optional, but may not exceed the database column limit.
-    // Validate here while keeping the existing shared editSchema unchanged.
+
     if (form.rfid.trim().length > 100) {
       setErrors((prev) => ({
         ...prev,
@@ -425,6 +577,7 @@ export default function PersonEdit({
       toast.error("กรุณาตรวจสอบรหัส RFID");
       return;
     }
+
     if (newPassword || confirmPassword) {
       if (newPassword.length < 12) {
         setPasswordError("รหัสผ่านต้องมีอย่างน้อย 12 ตัวอักษร");
@@ -451,11 +604,15 @@ export default function PersonEdit({
         if (key && !next[key]) next[key] = issue.message;
       }
       setErrors(next);
-      toast.error("กรุณาตรวจสอบข้อมูลที่กรอก");
+      const firstIssue = validation.error.issues[0]?.message;
+      toast.error(firstIssue || "กรุณาตรวจสอบข้อมูลที่กรอก");
       return;
     }
+
     const value = validation.data;
-    const payload: { img_profile?: string | null; [key: string]: unknown } = {
+
+    // สร้างข้อมูลที่แปลงแล้วทั้งหมด (ตรงตามคีย์ที่ PATCH /api/auth/person/[id] รองรับ)
+    const normalizedFields: Record<string, unknown> = {
       ac_pname: nullable(value.ac_pname),
       ac_fname: value.ac_fname.trim(),
       ac_lname: value.ac_lname.trim(),
@@ -476,10 +633,20 @@ export default function PersonEdit({
       ac_role: value.ac_role,
       level: Number(value.level),
       ac_active: Number(value.ac_active) as 0 | 1,
-      // Admin sets a password only when both fields have been filled and validated.
-      ...(newPassword ? { ac_password: newPassword } : {}),
-      // Undefined means "keep the stored image"; null means "remove it".
     };
+
+    // ส่งเฉพาะฟิลด์ที่ถูกแก้ไขจริงสำหรับ PATCH (Partial Update)
+    const payload: Record<string, unknown> = {};
+    for (const key of Object.keys(normalizedFields) as Array<keyof FormData>) {
+      if (form[key] !== initialForm[key]) {
+        payload[key] = normalizedFields[key];
+      }
+    }
+
+    if (newPassword) {
+      payload.ac_password = newPassword;
+    }
+
     try {
       setIsSaving(true);
 
@@ -496,8 +663,12 @@ export default function PersonEdit({
         uploadData.append("file", croppedFile);
 
         const uploadResponse = await fetch(
-          "/person-yth/api/auth/person/upload-profile",
-          { method: "POST", body: uploadData, credentials: "same-origin" },
+          `${BASE_PATH}/api/auth/person/upload-profile`,
+          {
+            method: "POST",
+            body: uploadData,
+            credentials: "same-origin",
+          },
         );
         let uploadResult: {
           success?: boolean;
@@ -523,9 +694,12 @@ export default function PersonEdit({
       if (!response.success) {
         throw new Error(response.message || "ไม่สามารถบันทึกข้อมูลได้");
       }
+
       setNewPassword("");
       setConfirmPassword("");
-      toast.success("บันทึกการแก้ไขข้อมูลบุคลากรสำเร็จ");
+      toast.success("บันทึกการแก้ไขข้อมูลบุคลากรสำเร็จ", {
+        icon: <CheckCircle2 size={20} />,
+      });
       setInitialForm({ ...form });
       setProfileFile(null);
       setRemoveExistingImage(false);
@@ -533,22 +707,19 @@ export default function PersonEdit({
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
-        if (error.details && typeof error.details === "object") {
-          const next: FieldErrors = {};
-          for (const [field, messages] of Object.entries(
-            error.details as Record<string, unknown>,
-          )) {
-            if (
-              field in INITIAL_FORM &&
-              Array.isArray(messages) &&
-              typeof messages[0] === "string"
-            ) {
-              next[field as keyof FormData] = messages[0];
-            }
-          }
-          setErrors(next);
+        if (error.status === 401) {
+          window.location.replace(
+            new URL(`${BASE_PATH}/`, window.location.origin).toString(),
+          );
+          return;
         }
-        toast.error(error.message);
+        const { fieldErrors, firstMessage } = extractServerErrors(
+          error.details,
+        );
+        if (Object.keys(fieldErrors).length > 0) {
+          setErrors((prev) => ({ ...prev, ...fieldErrors }));
+        }
+        toast.error(firstMessage || error.message);
       } else {
         toast.error(
           error instanceof Error ? error.message : "ไม่สามารถบันทึกข้อมูลได้",
@@ -559,16 +730,27 @@ export default function PersonEdit({
     }
   };
 
-  const input = (key: keyof FormData, placeholder = "") => (
+  const renderTextInput = (
+    key: keyof FormData,
+    placeholder = "",
+    maxLength?: number,
+  ) => (
     <input
-      className={control}
+      className={`${controlClass} ${
+        errors[key]
+          ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/10"
+          : ""
+      }`}
       value={form[key]}
+      maxLength={maxLength}
+      disabled={isSaving}
       placeholder={placeholder}
+      aria-invalid={Boolean(errors[key])}
       onChange={(event) => set(key, event.target.value as never)}
     />
   );
 
-  if (isLoading)
+  if (isLoading) {
     return (
       <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-gray-900">
         <LoaderCircle className="animate-spin text-indigo-600" size={32} />
@@ -577,8 +759,9 @@ export default function PersonEdit({
         </p>
       </div>
     );
+  }
 
-  if (loadError || !person)
+  if (loadError || !person) {
     return (
       <div className="rounded-3xl border border-rose-200 bg-white p-8 text-center dark:border-rose-900 dark:bg-gray-900">
         <XCircle className="mx-auto text-rose-500" size={36} />
@@ -597,128 +780,173 @@ export default function PersonEdit({
         </button>
       </div>
     );
+  }
 
   return (
-    <form onSubmit={(event) => void save(event)} className="space-y-5 pb-24">
-      <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 via-indigo-50 to-cyan-50 p-6 shadow-sm sm:p-7 dark:border-blue-500/20 dark:from-blue-500/10 dark:via-indigo-500/10 dark:to-cyan-500/10">
-        <div className="pointer-events-none absolute -top-16 -right-16 size-60 rounded-full bg-cyan-300/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 size-52 rounded-full bg-violet-300/20 blur-3xl" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
-              <UserRound size={27} />
-            </div>
-            <div>
-              <p className="text-xs font-semibold tracking-[.15em] text-indigo-600 uppercase dark:text-indigo-300">
-                PERSONNEL MANAGEMENT
-              </p>
-              <h1 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
-                แก้ไขข้อมูลบุคลากร
-              </h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                {person.ac_fname} {person.ac_lname} • รหัส #{person.ac_id}
-              </p>
+    <form
+      onSubmit={(event) => void save(event)}
+      noValidate
+      className="mx-auto max-w-6xl space-y-6 pb-24"
+    >
+      {/* ======================================================
+          PAGE HEADER
+      ====================================================== */}
+      <div className="shadow-theme-sm relative overflow-hidden rounded-2xl border border-gray-200/90 bg-white dark:border-gray-800 dark:bg-gray-900">
+        <div className="h-1.5 w-full bg-linear-to-r from-blue-600 via-indigo-500 to-teal-500" />
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-linear-to-br from-blue-500/15 via-indigo-500/10 to-teal-500/15 blur-3xl"
+        />
+
+        <div className="relative flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:px-6">
+          <div>
+            <button
+              type="button"
+              onClick={goBack}
+              disabled={isSaving}
+              className="group mb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 transition hover:text-blue-600 disabled:opacity-50 dark:text-gray-400 dark:hover:text-blue-400"
+            >
+              <ArrowLeft
+                size={15}
+                className="transition-transform group-hover:-translate-x-0.5"
+              />
+              <span>กลับไปหน้ารายชื่อบุคลากร</span>
+            </button>
+
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-blue-600 via-indigo-600 to-teal-500 text-white shadow-md shadow-blue-500/25">
+                <UserRoundCog size={24} />
+              </div>
+
+              <div>
+                <h1 className="bg-linear-to-r from-gray-900 via-blue-950 to-indigo-950 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                  แก้ไขข้อมูลบุคลากร
+                </h1>
+                <p className="mt-0.5 text-xs text-gray-500 sm:text-sm dark:text-gray-400">
+                  {[person.ac_pname, person.ac_fname, person.ac_lname]
+                    .filter(Boolean)
+                    .join(" ")}{" "}
+                  • รหัสอ้างอิง #{person.ac_id}
+                </p>
+              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={goBack}
-            disabled={isSaving}
-            className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-indigo-200 bg-white/70 px-4 py-2.5 text-sm font-bold text-indigo-700 transition hover:bg-white dark:border-indigo-500/25 dark:bg-slate-900/50 dark:text-indigo-300"
-          >
-            <ArrowLeft size={17} /> กลับหน้ารายชื่อ
-          </button>
-        </div>
-        <div className="relative mt-6 flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-white/70 px-3 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-500/20 dark:bg-slate-900/40 dark:text-indigo-300">
-            <Fingerprint size={13} /> ID {person.ac_id}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-white/70 px-3 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-500/20 dark:bg-slate-900/40 dark:text-indigo-300">
-            <ShieldCheck size={13} /> {form.ac_role}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-white/70 px-3 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-500/20 dark:bg-slate-900/40 dark:text-indigo-300">
-            <BadgeCheck size={13} />{" "}
-            {form.ac_active === "1" ? "เปิดใช้งาน" : "ปิดใช้งาน"}
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {person.ac_cid && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/80 px-3 py-1 font-mono text-xs font-bold text-blue-700 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-300">
+                <Fingerprint size={13} />
+                {formatCid(person.ac_cid)}
+              </span>
+            )}
+
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/80 px-3 py-1 text-xs font-bold text-indigo-700 uppercase dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-300">
+              <ShieldCheck size={13} />
+              {form.ac_role}
+            </span>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                form.ac_active === "1"
+                  ? "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
+                  : "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300"
+              }`}
+            >
+              <BadgeCheck size={13} />
+              {form.ac_active === "1" ? "เปิดใช้งาน" : "ปิดใช้งาน"}
+            </span>
+          </div>
         </div>
       </div>
 
-      <Card
+      {/* ======================================================
+          01. PERSONAL INFORMATION
+      ====================================================== */}
+      <FormSection
         icon={<UserRound size={20} />}
+        stepNumber="01"
         title="ข้อมูลส่วนบุคคล"
-        subtitle="ข้อมูลชื่อ-นามสกุล วันเกิด และรายละเอียดบัญชีบุคลากร"
+        subtitle="ข้อมูลชื่อ-นามสกุล วันเกิด ชื่อเล่น และรายละเอียดบัญชีบุคลากร"
+        accentBarClass="bg-linear-to-r from-blue-600 via-blue-500 to-indigo-500"
+        headerBgClass="bg-linear-to-r from-blue-50/80 via-indigo-50/40 to-transparent dark:from-blue-500/10 dark:via-indigo-500/5 dark:to-transparent"
+        iconBoxClass="bg-linear-to-br from-blue-600 to-indigo-600 shadow-blue-500/25"
+        badgeClass="border border-blue-200/80 bg-linear-to-r from-blue-50 to-indigo-50 text-blue-700 dark:border-blue-500/25 dark:from-blue-500/15 dark:to-indigo-500/15 dark:text-blue-300"
       >
-        {/* ================= THAI NAME ================= */}
-        <div className="min-w-0 space-y-3 sm:col-span-2">
-          <div className="flex items-center gap-2">
-            <div className="h-5 w-1 rounded-full bg-gradient-to-b from-blue-500 to-cyan-400" />
-            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              ชื่อ-นามสกุลภาษาไทย
+        <div className="space-y-5">
+          {/* THAI NAME */}
+          <div className="rounded-2xl border border-blue-100/80 bg-linear-to-br from-blue-50/40 via-white to-indigo-50/30 p-4 sm:p-5 dark:border-blue-500/20 dark:from-blue-500/5 dark:via-gray-950 dark:to-indigo-500/5">
+            <p className="mb-3.5 text-xs font-bold tracking-wide text-blue-700 uppercase dark:text-blue-300">
+              ชื่อ - นามสกุล (ภาษาไทย)
             </p>
+
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="min-w-0 lg:col-span-3">
+                <Field label="คำนำหน้าชื่อ" error={errors.ac_pname}>
+                  <PnameSelect
+                    value={form.ac_pname}
+                    onChange={(value) => set("ac_pname", value)}
+                    error={errors.ac_pname}
+                  />
+                </Field>
+              </div>
+
+              <div className="min-w-0 lg:col-span-4">
+                <Field label="ชื่อ (ภาษาไทย)" required error={errors.ac_fname}>
+                  {renderTextInput("ac_fname", "ชื่อจริง", 150)}
+                </Field>
+              </div>
+
+              <div className="min-w-0 sm:col-span-2 lg:col-span-5">
+                <Field
+                  label="นามสกุล (ภาษาไทย)"
+                  required
+                  error={errors.ac_lname}
+                >
+                  {renderTextInput("ac_lname", "นามสกุล", 150)}
+                </Field>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[3fr_4.5fr_4.5fr]">
-            <Field label="คำนำหน้าชื่อ" error={errors.ac_pname}>
-              <PnameSelect
-                value={form.ac_pname}
-                onChange={(value) => set("ac_pname", value)}
-                error={errors.ac_pname}
-              />
-            </Field>
-
-            <Field label="ชื่อ (ภาษาไทย)" required error={errors.ac_fname}>
-              {input("ac_fname", "ชื่อจริง")}
-            </Field>
-
-            <Field label="นามสกุล (ภาษาไทย)" required error={errors.ac_lname}>
-              {input("ac_lname", "นามสกุล")}
-            </Field>
-          </div>
-        </div>
-
-        {/* ================= ENGLISH NAME ================= */}
-        <div className="min-w-0 space-y-3 sm:col-span-2">
-          <div className="flex items-center gap-2">
-            <div className="h-5 w-1 rounded-full bg-gradient-to-b from-indigo-500 to-violet-500" />
-            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              ชื่อ-นามสกุลภาษาอังกฤษ
+          {/* ENGLISH NAME */}
+          <div className="rounded-2xl border border-indigo-100/80 bg-linear-to-br from-indigo-50/40 via-white to-violet-50/30 p-4 sm:p-5 dark:border-indigo-500/20 dark:from-indigo-500/5 dark:via-gray-950 dark:to-violet-500/5">
+            <p className="mb-3.5 text-xs font-bold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+              ชื่อ - นามสกุล (ภาษาอังกฤษ)
             </p>
+
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="min-w-0 lg:col-span-3">
+                <Field label="Prefix" error={errors.ac_pname_eng}>
+                  <PnameSelectEng
+                    value={form.ac_pname_eng}
+                    onChange={(value) => set("ac_pname_eng", value)}
+                  />
+                </Field>
+              </div>
+
+              <div className="min-w-0 lg:col-span-4">
+                <Field label="First Name" error={errors.ac_fname_eng}>
+                  {renderTextInput("ac_fname_eng", "First name", 150)}
+                </Field>
+              </div>
+
+              <div className="min-w-0 sm:col-span-2 lg:col-span-5">
+                <Field label="Last Name" error={errors.ac_lname_eng}>
+                  {renderTextInput("ac_lname_eng", "Last name", 150)}
+                </Field>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[3fr_4.5fr_4.5fr]">
-            <Field label="คำนำหน้า (อังกฤษ)" error={errors.ac_pname_eng}>
-              <PnameSelectEng
-                value={form.ac_pname_eng}
-                onChange={(value) => set("ac_pname_eng", value)}
-              />
-            </Field>
-
-            <Field label="ชื่อ (อังกฤษ)" error={errors.ac_fname_eng}>
-              {input("ac_fname_eng", "First name")}
-            </Field>
-
-            <Field label="นามสกุล (อังกฤษ)" error={errors.ac_lname_eng}>
-              {input("ac_lname_eng", "Last name")}
-            </Field>
-          </div>
-        </div>
-
-        {/* ================= ACCOUNT & PERSONAL DETAILS ================= */}
-        <div className="min-w-0 space-y-3 sm:col-span-2">
-          <div className="flex items-center gap-2">
-            <div className="h-5 w-1 rounded-full bg-gradient-to-b from-cyan-500 to-blue-500" />
-            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              ข้อมูลเพิ่มเติม
-            </p>
-          </div>
-
+          {/* ACCOUNT & PERSONAL DETAILS */}
           <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Username" error={errors.ac_username}>
-              {input("ac_username", "ชื่อผู้ใช้เข้าสู่ระบบ")}
+              {renderTextInput("ac_username", "ชื่อผู้ใช้เข้าสู่ระบบ", 100)}
             </Field>
 
             <Field label="เลข HN" error={errors.ac_hn}>
-              {input("ac_hn", "เลข HN")}
+              {renderTextInput("ac_hn", "เลข HN", 20)}
             </Field>
 
             <Field label="วันเดือนปีเกิด" error={errors.ac_birthday}>
@@ -733,99 +961,151 @@ export default function PersonEdit({
             </Field>
 
             <Field label="ชื่อเล่น" error={errors.ac_nickname}>
-              {input("ac_nickname", "กรอกชื่อเล่น")}
+              {renderTextInput("ac_nickname", "กรอกชื่อเล่น", 150)}
             </Field>
           </div>
         </div>
-      </Card>
+      </FormSection>
 
-      <Card
+      {/* ======================================================
+          02. CONTACT INFORMATION
+      ====================================================== */}
+      <FormSection
         icon={<ContactRound size={20} />}
-        title="ข้อมูลติดต่อ"
-        subtitle="เบอร์โทรศัพท์และอีเมล"
+        stepNumber="02"
+        title="ข้อมูลการติดต่อ"
+        subtitle="หมายเลขโทรศัพท์ และอีเมลที่สามารถติดต่อได้"
+        accentBarClass="bg-linear-to-r from-sky-500 via-cyan-500 to-teal-500"
+        headerBgClass="bg-linear-to-r from-sky-50/80 via-cyan-50/40 to-transparent dark:from-sky-500/10 dark:via-cyan-500/5 dark:to-transparent"
+        iconBoxClass="bg-linear-to-br from-sky-500 to-cyan-600 shadow-cyan-500/25"
+        badgeClass="border border-cyan-200/80 bg-linear-to-r from-sky-50 to-cyan-50 text-cyan-700 dark:border-cyan-500/25 dark:from-sky-500/15 dark:to-cyan-500/15 dark:text-cyan-300"
       >
-        <Field label="หมายเลขโทรศัพท์" error={errors.ac_phone_number}>
-          <div className="relative">
-            <Phone
-              size={17}
-              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
-            />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field label="หมายเลขโทรศัพท์" error={errors.ac_phone_number}>
+            <div className="relative">
+              <Phone
+                size={17}
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+              />
 
-            <input
-              type="tel"
-              name="ac_phone_number"
-              inputMode="numeric"
-              autoComplete="tel"
-              maxLength={12}
-              value={formatPhoneInput(form.ac_phone_number)}
-              placeholder="081-234-5678"
-              disabled={isSaving}
-              onChange={(event) => {
-                const phone = event.currentTarget.value
-                  .replace(/\D/g, "")
-                  .slice(0, 10);
+              <input
+                type="tel"
+                name="ac_phone_number"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={12}
+                value={formatPhoneInput(form.ac_phone_number)}
+                placeholder="081-234-5678"
+                disabled={isSaving}
+                onChange={(event) => {
+                  const phone = event.currentTarget.value
+                    .replace(/\D/g, "")
+                    .slice(0, 10);
+                  set("ac_phone_number", phone);
+                }}
+                className={`${controlClass} pl-11 ${
+                  errors.ac_phone_number
+                    ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/10"
+                    : ""
+                }`}
+                aria-invalid={!!errors.ac_phone_number}
+              />
+            </div>
+          </Field>
 
-                set("ac_phone_number", phone);
-              }}
-              className={`${control} pl-11 ${
-                errors.ac_phone_number
-                  ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/10"
-                  : ""
-              }`}
-              aria-invalid={!!errors.ac_phone_number}
-            />
-          </div>
+          <Field label="อีเมล" error={errors.ac_email}>
+            <div className="relative">
+              <Mail
+                size={16}
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="email"
+                className={`${controlClass} pl-10`}
+                value={form.ac_email}
+                disabled={isSaving}
+                placeholder="example@hospital.go.th"
+                onChange={(event) => set("ac_email", event.target.value)}
+              />
+            </div>
+          </Field>
+        </div>
+      </FormSection>
 
-          <p className="mt-1 text-xs text-slate-400">
-            รูปแบบ xxx-xxx-xxxx (10 หลัก)
-          </p>
-        </Field>
-
-        <Field label="อีเมล" error={errors.ac_email}>
-          <div className="relative">
-            <Mail
-              size={16}
-              className="absolute top-3.5 left-3 text-slate-400"
-            />
-            <input
-              type="email"
-              className={`${control} pl-10`}
-              value={form.ac_email}
-              placeholder="example@hospital.go.th"
-              onChange={(event) => set("ac_email", event.target.value)}
-            />
-          </div>
-        </Field>
-      </Card>
-
-      <Card
+      {/* ======================================================
+          03. WORK INFORMATION (SearchableDropdown)
+      ====================================================== */}
+      <FormSection
         icon={<BriefcaseBusiness size={20} />}
-        title="ข้อมูลการทำงาน"
-        subtitle="จัดการหน่วยงาน ตำแหน่ง และประเภทตำแหน่งของบุคลากร"
+        stepNumber="03"
+        title="ข้อมูลการทำงานและสังกัด"
+        subtitle="หน่วยงาน ตำแหน่ง ประเภทตำแหน่ง และเลขใบประกอบวิชาชีพ"
+        accentBarClass="bg-linear-to-r from-indigo-600 via-violet-500 to-purple-500"
+        headerBgClass="bg-linear-to-r from-indigo-50/80 via-violet-50/40 to-transparent dark:from-indigo-500/10 dark:via-violet-500/5 dark:to-transparent"
+        iconBoxClass="bg-linear-to-br from-indigo-600 to-violet-600 shadow-indigo-500/25"
+        badgeClass="border border-indigo-200/80 bg-linear-to-r from-indigo-50 to-violet-50 text-indigo-700 dark:border-indigo-500/25 dark:from-indigo-500/15 dark:to-violet-500/15 dark:text-indigo-300"
       >
-        {/* ================= LICENSE ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-sm shadow-cyan-500/20">
-              <BadgeCheck size={18} />
-            </div>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          {/* หน่วยงาน (Full Width รองรับชื่อหน่วยงานยาวๆ) */}
+          <Field label="หน่วยงานที่สังกัด" wide error={errors.dep_id}>
+            <SearchableDropdown
+              name="dep_id"
+              value={form.dep_id}
+              onChange={(value) => set("dep_id", value)}
+              options={departmentOptions}
+              placeholder="-- พิมพ์ชื่อหรือคลิกเลือกหน่วยงาน --"
+              searchPlaceholder="พิมพ์ชื่อหน่วยงาน..."
+              emptyMessage="ไม่พบหน่วยงานที่ค้นหา"
+              disabled={isSaving}
+              error={Boolean(errors.dep_id)}
+              leadingIcon={<Building2 size={16} className="text-teal-600" />}
+            />
+          </Field>
 
-            <div>
-              <h4 className="text-sm font-bold text-slate-800 dark:text-white">
-                ข้อมูลใบประกอบวิชาชีพ
-              </h4>
-              <p className="text-[11px] text-slate-400">Professional License</p>
-            </div>
-          </div>
+          {/* ตำแหน่งงาน */}
+          <Field label="ตำแหน่งงาน" error={errors.ps_id}>
+            <SearchableDropdown
+              name="ps_id"
+              value={form.ps_id}
+              onChange={(value) => set("ps_id", value)}
+              options={positionOptions}
+              placeholder="-- พิมพ์ชื่อหรือคลิกเลือกตำแหน่ง --"
+              searchPlaceholder="พิมพ์ชื่อตำแหน่ง..."
+              emptyMessage="ไม่พบตำแหน่งที่ค้นหา"
+              disabled={isSaving}
+              error={Boolean(errors.ps_id)}
+              leadingIcon={
+                <BriefcaseBusiness size={16} className="text-indigo-600" />
+              }
+            />
+          </Field>
 
+          {/* ประเภทตำแหน่ง */}
+          <Field label="ประเภทตำแหน่ง" error={errors.ps_type_id}>
+            <SearchableDropdown
+              name="ps_type_id"
+              value={form.ps_type_id}
+              onChange={(value) => set("ps_type_id", value)}
+              options={positionTypeOptions}
+              placeholder="-- พิมพ์ชื่อหรือคลิกเลือกประเภทตำแหน่ง --"
+              searchPlaceholder="พิมพ์ประเภทตำแหน่ง..."
+              emptyMessage="ไม่พบประเภทตำแหน่งที่ค้นหา"
+              disabled={isSaving}
+              error={Boolean(errors.ps_type_id)}
+              leadingIcon={<Layers size={16} className="text-violet-600" />}
+            />
+          </Field>
+
+          {/* เลขใบประกอบวิชาชีพ */}
           <Field
             label="เลขใบประกอบวิชาชีพ"
+            wide
             error={errors.ac_certificate_number}
           >
             <div className="relative">
               <BadgeCheck
                 size={17}
-                className="pointer-events-none absolute top-3.5 left-3.5 text-slate-400"
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -835,612 +1115,461 @@ export default function PersonEdit({
                 onChange={(event) =>
                   set("ac_certificate_number", event.target.value)
                 }
+                disabled={isSaving}
                 maxLength={100}
                 placeholder="เช่น ว12345 (ถ้ามี)"
                 autoComplete="off"
-                className={`${control} pl-11`}
+                className={`${controlClass} pl-11`}
                 aria-invalid={!!errors.ac_certificate_number}
               />
             </div>
           </Field>
         </div>
+      </FormSection>
 
-        {/* ================= DEPARTMENT ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
-                <Building2 size={16} />
-              </div>
-
-              <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  หน่วยงานที่สังกัด
-                </p>
-                <p className="text-[11px] text-slate-400">Department</p>
-              </div>
-            </div>
-
-            {form.dep_id && (
-              <span className="rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
-                ID #{form.dep_id}
-              </span>
-            )}
-          </div>
-
-          <Field label="เลือกหน่วยงาน" error={errors.dep_id}>
-            <SearchableSelect
-              name="dep_id"
-              value={form.dep_id}
-              onChange={(value) => set("dep_id", value)}
-              options={departments}
-              placeholder="พิมพ์ชื่อหรือคลิกเลือกหน่วยงาน"
-              emptyMessage="ไม่พบหน่วยงานที่ค้นหา"
-            />
-          </Field>
-        </div>
-
-        {/* ================= POSITION ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
-                <BriefcaseBusiness size={16} />
-              </div>
-
-              <p className="text-xs font-bold text-slate-800 dark:text-white">
-                ตำแหน่งงาน
-              </p>
-            </div>
-
-            {form.ps_id && (
-              <span className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-                ID #{form.ps_id}
-              </span>
-            )}
-          </div>
-
-          <Field label="เลือกตำแหน่ง" error={errors.ps_id}>
-            <SearchableSelect
-              name="ps_id"
-              value={form.ps_id}
-              onChange={(value) => set("ps_id", value)}
-              options={positions}
-              placeholder="พิมพ์ชื่อหรือคลิกเลือกตำแหน่ง"
-              emptyMessage="ไม่พบตำแหน่งที่ค้นหา"
-            />
-          </Field>
-        </div>
-
-        {/* ================= POSITION TYPE ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300">
-                <ShieldCheck size={16} />
-              </div>
-
-              <p className="text-xs font-bold text-slate-800 dark:text-white">
-                ประเภทตำแหน่ง
-              </p>
-            </div>
-
-            {form.ps_type_id && (
-              <span className="rounded-lg bg-violet-50 px-2 py-1 text-[11px] font-bold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
-                ID #{form.ps_type_id}
-              </span>
-            )}
-          </div>
-
-          <Field label="เลือกประเภทตำแหน่ง" error={errors.ps_type_id}>
-            <SearchableSelect
-              name="ps_type_id"
-              value={form.ps_type_id}
-              onChange={(value) => set("ps_type_id", value)}
-              options={availableTypes}
-              placeholder="พิมพ์ชื่อหรือคลิกเลือกประเภทตำแหน่ง"
-              emptyMessage="ไม่พบประเภทตำแหน่งที่ค้นหา"
-            />
-          </Field>
-        </div>
-
-        {/* ================= INFORMATION ================= */}
-        <div className="min-w-0 sm:col-span-2">
-          <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 via-indigo-50 to-cyan-50 p-4 dark:border-indigo-500/20 dark:from-blue-500/10 dark:via-indigo-500/10 dark:to-cyan-500/10">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-indigo-600 shadow-sm dark:bg-indigo-500/10 dark:text-indigo-300">
-              <Building2 size={18} />
-            </div>
-
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
-                การเลือกข้อมูลการทำงาน
-              </p>
-
-              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                สามารถคลิก Dropdown เพื่อดูรายการทั้งหมด
-                หรือพิมพ์ชื่อเพื่อค้นหาได้ทันที เมื่อเลือกรายการ
-                ระบบจะแสดงชื่อและบันทึกรหัสของข้อมูลที่เลือกโดยอัตโนมัติ
-              </p>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* PROFILE PICTURE: match PersonCreate layout and cropper */}
-      <Card
-        icon={<ImagePlus size={20} />}
-        title="รูปโปรไฟล์บุคลากร"
-        subtitle="ดูรูปเดิม เปลี่ยนรูปใหม่พร้อมครอป หรือเก็บรูปเดิมไว้โดยไม่ต้องอัปโหลด"
-      >
-        <div className="min-w-0 sm:col-span-2">
-          <div className="flex flex-col gap-5 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-4 sm:flex-row sm:items-center sm:p-6 dark:border-blue-500/25 dark:from-blue-500/10 dark:via-slate-900 dark:to-cyan-500/10">
-            <div className="flex w-full shrink-0 justify-center sm:w-auto">
-              {profileFile && profilePreview ? (
-                <ProfileImageCropper
-                  ref={cropperRef}
-                  src={profilePreview}
-                  file={profileFile}
-                  disabled={isSaving}
-                />
-              ) : originalImageUrl && !removeExistingImage ? (
-                <div className="relative h-60 w-52 overflow-hidden rounded-2xl border-4 border-white bg-slate-100 shadow-lg dark:border-slate-700 dark:bg-slate-800">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={toProfileSrc(originalImageUrl)}
-                    alt={`รูปโปรไฟล์ ${person.ac_fname} ${person.ac_lname}`}
-                    className="h-full w-full object-cover"
+      {/* ======================================================
+          04. PROFILE IMAGE & 05. RFID (Asymmetric 7 : 5 Grid)
+      ====================================================== */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* 04. PROFILE IMAGE */}
+        <div className="min-w-0 lg:col-span-7">
+          <FormSection
+            icon={<ImagePlus size={20} />}
+            stepNumber="04"
+            title="รูปโปรไฟล์บุคลากร"
+            subtitle="ดูรูปเดิม เปลี่ยนรูปใหม่พร้อมครอป หรือลบรูปโปรไฟล์"
+            accentBarClass="bg-linear-to-r from-teal-500 via-emerald-500 to-green-500"
+            headerBgClass="bg-linear-to-r from-teal-50/80 via-emerald-50/40 to-transparent dark:from-teal-500/10 dark:via-emerald-500/5 dark:to-transparent"
+            iconBoxClass="bg-linear-to-br from-teal-500 to-emerald-600 shadow-emerald-500/25"
+            badgeClass="border border-emerald-200/80 bg-linear-to-r from-teal-50 to-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:from-teal-500/15 dark:to-emerald-500/15 dark:text-emerald-300"
+          >
+            <div className="flex flex-col gap-5 rounded-2xl border border-teal-200/70 bg-linear-to-br from-teal-50/60 via-white to-emerald-50/50 p-4 sm:flex-row sm:items-center dark:border-teal-500/20 dark:from-teal-500/10 dark:via-slate-950 dark:to-emerald-500/10">
+              <div className="flex w-full shrink-0 justify-center sm:w-auto">
+                {profileFile && profilePreview ? (
+                  <ProfileImageCropper
+                    ref={cropperRef}
+                    src={profilePreview}
+                    file={profileFile}
+                    disabled={isSaving}
                   />
-                </div>
-              ) : (
-                <div className="flex h-60 w-52 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-blue-200 bg-white/80 text-slate-400 dark:border-blue-500/20 dark:bg-slate-900/70">
-                  <UserRound size={64} strokeWidth={1.3} />
-                  <span className="text-xs">ยังไม่มีรูปโปรไฟล์</span>
-                </div>
-              )}
-            </div>
-            <div className="min-w-0 flex-1 space-y-4">
-              <div>
-                <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-white">
-                  <Camera size={18} className="text-indigo-600" />
-                  {profileFile
-                    ? "เลือกรูปใหม่แล้ว — ปรับตำแหน่งและซูมได้"
-                    : removeExistingImage
-                      ? "จะลบรูปเดิมเมื่อกดบันทึก"
-                      : originalImageUrl
-                        ? "กำลังแสดงรูปที่บันทึกไว้"
-                        : "สามารถเพิ่มรูปโปรไฟล์ได้"}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  รองรับ JPG, PNG, WebP ขนาดไม่เกิน 2 MB · รูปไม่บังคับ ·
-                  หากไม่เลือกรูปใหม่ รูปเดิมจะยังอยู่เหมือนเดิม
-                </p>
+                ) : resolvedExistingAvatar && !removeExistingImage ? (
+                  <div className="relative h-52 w-44 overflow-hidden rounded-2xl border-4 border-white bg-slate-100 shadow-md dark:border-slate-700 dark:bg-slate-800">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolvedExistingAvatar}
+                      alt={`รูปโปรไฟล์ ${person.ac_fname} ${person.ac_lname}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex h-52 w-44 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-200 bg-white/80 text-slate-400 dark:border-teal-500/25 dark:bg-slate-900/70">
+                    <UserRound size={52} strokeWidth={1.3} />
+                    <span className="text-xs">ยังไม่มีรูปโปรไฟล์</span>
+                  </div>
+                )}
               </div>
-              {profileFile && (
-                <p className="truncate rounded-lg bg-white px-3 py-2 text-xs text-indigo-700 shadow-sm dark:bg-slate-800 dark:text-indigo-300">
-                  {profileFile.name}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <label
-                  className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110 ${isSaving ? "pointer-events-none opacity-50" : ""}`}
-                >
-                  <UploadCloud size={17} />
-                  {originalImageUrl ? "เปลี่ยนรูปภาพ" : "เลือกรูปภาพ"}
+
+              <div className="min-w-0 flex-1 space-y-3">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-white">
+                    <Camera size={17} className="text-teal-600" />
+                    {profileFile
+                      ? "เลือกรูปใหม่แล้ว — ปรับตำแหน่งได้"
+                      : removeExistingImage
+                        ? "จะลบรูปเดิมเมื่อกดบันทึก"
+                        : resolvedExistingAvatar
+                          ? "กำลังแสดงรูปที่บันทึกไว้"
+                          : "สามารถเพิ่มรูปโปรไฟล์ได้"}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    รองรับ JPG, PNG, WebP ขนาดไม่เกิน 2 MB หากไม่เลือกรูปใหม่
+                    ระบบจะคงรูปเดิมไว้
+                  </p>
+                </div>
+
+                {profileFile && (
+                  <p className="truncate rounded-xl border border-teal-200/80 bg-white px-3 py-2 text-xs font-medium text-teal-800 dark:border-teal-500/25 dark:bg-slate-900 dark:text-teal-300">
+                    {profileFile.name}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-linear-to-r from-teal-600 to-emerald-600 px-4 text-xs font-bold text-white shadow-xs transition hover:from-teal-700 hover:to-emerald-700 ${
+                      isSaving ? "pointer-events-none opacity-50" : ""
+                    }`}
+                  >
+                    <UploadCloud size={15} />
+                    <span>
+                      {resolvedExistingAvatar ? "เปลี่ยนรูปภาพ" : "เลือกรูปภาพ"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      disabled={isSaving}
+                      aria-label="เลือกรูปโปรไฟล์บุคลากร"
+                      onChange={handleProfileFileChange}
+                    />
+                  </label>
+
+                  {(profileFile || removeExistingImage) && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={undoImageChange}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      <ArrowLeft size={14} /> ยกเลิก
+                    </button>
+                  )}
+
+                  {(resolvedExistingAvatar || profileFile) &&
+                    !removeExistingImage && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={removeImage}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/30 dark:bg-slate-900 dark:text-rose-400"
+                      >
+                        <Trash2 size={14} /> ลบรูป
+                      </button>
+                    )}
+                </div>
+
+                {profileError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/10"
+                  >
+                    {profileError}
+                  </p>
+                )}
+              </div>
+            </div>
+          </FormSection>
+        </div>
+
+        {/* 05. RFID */}
+        <div className="min-w-0 lg:col-span-5">
+          <FormSection
+            icon={<Radio size={20} />}
+            stepNumber="05"
+            title="เชื่อมต่อบัตร RFID"
+            subtitle="แก้ไขรหัสบัตร RFID เดิม หรือเว้นว่างได้"
+            accentBarClass="bg-linear-to-r from-cyan-500 via-blue-500 to-indigo-500"
+            headerBgClass="bg-linear-to-r from-cyan-50/80 via-blue-50/40 to-transparent dark:from-cyan-500/10 dark:via-blue-500/5 dark:to-transparent"
+            iconBoxClass="bg-linear-to-br from-cyan-500 to-blue-600 shadow-blue-500/25"
+            badgeClass="border border-blue-200/80 bg-linear-to-r from-cyan-50 to-blue-50 text-blue-700 dark:border-blue-500/25 dark:from-cyan-500/15 dark:to-blue-500/15 dark:text-blue-300"
+          >
+            <div className="space-y-4">
+              <Field label="รหัสบัตร RFID" error={errors.rfid}>
+                <div className="relative">
+                  <Radio
+                    size={17}
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-blue-500"
+                  />
                   <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
+                    type="text"
+                    name="rfid"
+                    autoComplete="off"
+                    maxLength={100}
                     disabled={isSaving}
-                    aria-label="เลือกรูปโปรไฟล์บุคลากร"
-                    onChange={handleProfileFileChange}
+                    className={`${controlClass} pl-10`}
+                    value={form.rfid}
+                    onChange={(event) => set("rfid", event.target.value)}
+                    placeholder="สแกนหรือกรอกรหัสบัตร RFID"
                   />
-                </label>
-                {(profileFile || removeExistingImage) && (
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={undoImageChange}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  >
-                    <ArrowLeft size={16} /> ยกเลิกการเปลี่ยนรูป
-                  </button>
-                )}
-                {(originalImageUrl || profileFile) && !removeExistingImage && (
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={removeImage}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-500/30 dark:bg-slate-900 dark:text-rose-400"
-                  >
-                    <Trash2 size={16} /> ลบรูปโปรไฟล์
-                  </button>
-                )}
+                </div>
+              </Field>
+
+              <div className="rounded-xl border border-blue-100/80 bg-blue-50/60 p-3.5 text-xs leading-relaxed text-slate-600 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-slate-300">
+                ใช้สำหรับระบบลงเวลาปฏิบัติงานหรือระบบยืนยันตัวตนผ่านเครื่องอ่านบัตร
+                RFID ภายในโรงพยาบาล หากไม่ต้องการเปลี่ยนให้คงค่าเดิมไว้
               </div>
-              {profileError && (
+            </div>
+          </FormSection>
+        </div>
+      </div>
+
+      {/* ======================================================
+          06. ACCOUNT ROLES, STATUS & PASSWORD
+      ====================================================== */}
+      <FormSection
+        icon={<LockKeyhole size={20} />}
+        stepNumber="06"
+        title="สิทธิ์การใช้งาน สถานะบัญชี และรหัสผ่าน"
+        subtitle="กำหนดสิทธิ์บทบาท (Admin / Member / User) สถานะเปิดใช้งาน และตั้งรหัสผ่านใหม่"
+        accentBarClass="bg-linear-to-r from-violet-600 via-purple-500 to-indigo-600"
+        headerBgClass="bg-linear-to-r from-violet-50/80 via-purple-50/40 to-transparent dark:from-violet-500/10 dark:via-purple-500/5 dark:to-transparent"
+        iconBoxClass="bg-linear-to-br from-violet-600 to-indigo-600 shadow-violet-500/25"
+        badgeClass="border border-violet-200/80 bg-linear-to-r from-violet-50 to-purple-50 text-violet-700 dark:border-violet-500/25 dark:from-violet-500/15 dark:to-purple-500/15 dark:text-violet-300"
+      >
+        <div className="space-y-6">
+          {/* ROLE SELECTOR WITH MENU PREVIEW */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+              บทบาทสิทธิ์ผู้ใช้งาน (Role)
+            </label>
+            <RoleAccessSelector
+              value={form.ac_role}
+              onChange={(role) => set("ac_role", role)}
+              disabled={isSaving}
+              showMenuPreview
+            />
+            {errors.ac_role && (
+              <p className="text-xs font-medium text-rose-600">
+                {errors.ac_role}
+              </p>
+            )}
+          </div>
+
+          {/* LEVEL & STATUS */}
+          <div className="grid grid-cols-1 gap-5 border-t border-gray-100 pt-5 lg:grid-cols-12 dark:border-gray-800">
+            <div className="min-w-0 lg:col-span-4">
+              <Field label="ระดับสิทธิ์ (0–100)" error={errors.level}>
+                <div className="relative">
+                  <input
+                    className={`${controlClass} pr-14`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    disabled={isSaving}
+                    value={form.level}
+                    onChange={(event) => set("level", event.target.value)}
+                  />
+                  <span className="pointer-events-none absolute top-3.5 right-3.5 text-xs font-bold text-indigo-500">
+                    / 100
+                  </span>
+                </div>
+              </Field>
+            </div>
+
+            <div className="min-w-0 lg:col-span-8">
+              <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                สถานะบัญชีผู้ใช้งาน
+              </span>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  aria-pressed={form.ac_active === "1"}
+                  onClick={() => set("ac_active", "1")}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                    form.ac_active === "1"
+                      ? "border-emerald-400 bg-linear-to-r from-emerald-50 to-teal-50 ring-2 ring-emerald-500/15 dark:border-emerald-500/40 dark:from-emerald-500/15 dark:to-teal-500/10"
+                      : "border-slate-200 bg-white hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <CheckCircle2 size={19} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      เปิดใช้งาน
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      อนุญาตให้เข้าสู่ระบบ
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  aria-pressed={form.ac_active === "0"}
+                  onClick={() => set("ac_active", "0")}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                    form.ac_active === "0"
+                      ? "border-amber-400 bg-linear-to-r from-amber-50 to-orange-50 ring-2 ring-amber-500/15 dark:border-amber-500/40 dark:from-amber-500/15 dark:to-orange-500/10"
+                      : "border-slate-200 bg-white hover:border-amber-300 dark:border-slate-700 dark:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+                    <XCircle size={19} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      ปิดใช้งาน
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      ระงับการเข้าสู่ระบบ
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* ADMIN PASSWORD CHANGE */}
+          <div className="space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
+            <div className="flex items-center gap-2">
+              <KeyRound size={16} className="text-indigo-600" />
+              <h4 className="text-xs font-extrabold text-slate-800 uppercase dark:text-white">
+                กำหนดรหัสผ่านใหม่ (ไม่บังคับ)
+              </h4>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-100/80 bg-linear-to-br from-blue-50/60 via-white to-violet-50/60 p-4 sm:p-5 dark:border-indigo-500/20 dark:from-blue-500/10 dark:via-slate-900 dark:to-violet-500/10">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="new-password"
+                    className="text-xs font-bold text-slate-700 dark:text-slate-300"
+                  >
+                    รหัสผ่านใหม่ (อย่างน้อย 12 ตัวอักษร)
+                  </label>
+
+                  <div className="relative">
+                    <KeyRound
+                      size={16}
+                      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      id="new-password"
+                      type={showPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(event) => {
+                        setNewPassword(event.target.value);
+                        setPasswordError("");
+                      }}
+                      placeholder="กำหนดรหัสผ่านใหม่"
+                      autoComplete="new-password"
+                      minLength={12}
+                      disabled={isSaving}
+                      className={`${controlClass} pr-11 pl-10`}
+                    />
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-3 text-slate-400 hover:text-indigo-600"
+                      aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                    >
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="confirm-password"
+                    className="text-xs font-bold text-slate-700 dark:text-slate-300"
+                  >
+                    ยืนยันรหัสผ่านใหม่
+                  </label>
+
+                  <div className="relative">
+                    <ShieldCheck
+                      size={16}
+                      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      id="confirm-password"
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(event) => {
+                        setConfirmPassword(event.target.value);
+                        setPasswordError("");
+                      }}
+                      placeholder="กรอกรหัสผ่านอีกครั้ง"
+                      autoComplete="new-password"
+                      minLength={12}
+                      disabled={isSaving}
+                      className={`${controlClass} pr-11 pl-10`}
+                    />
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-3 text-slate-400 hover:text-indigo-600"
+                      aria-label={
+                        showConfirmPassword
+                          ? "ซ่อนรหัสผ่านยืนยัน"
+                          : "แสดงรหัสผ่านยืนยัน"
+                      }
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff size={17} />
+                      ) : (
+                        <Eye size={17} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {passwordError && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/10"
+                  className="mt-3 text-xs font-semibold text-rose-600"
                 >
-                  {profileError}
-                </p>
-              )}
-              <p className="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <ShieldCheck
-                  size={16}
-                  className="mt-0.5 shrink-0 text-indigo-500"
-                />
-                รูปจะถูกอัปโหลดเมื่อกดบันทึกเท่านั้น
-                และไม่กระทบข้อมูลเดิมถ้าไม่เปลี่ยนรูป
-              </p>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* RFID: editable independently of the optional profile picture. */}
-      <Card
-        icon={<Radio size={20} />}
-        title="ข้อมูลบัตร RFID"
-        subtitle="แก้ไขรหัสบัตร RFID เดิม เพิ่มบัตรใหม่ หรือเว้นว่างได้"
-      >
-        <div className="min-w-0 sm:col-span-2">
-          <div className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-blue-50 via-indigo-50 to-cyan-50 p-4 sm:p-5 dark:border-indigo-500/20 dark:from-blue-500/10 dark:via-indigo-500/10 dark:to-cyan-500/10">
-            <div className="mb-3 flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-                <Radio size={19} />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-800 dark:text-white">
-                  รหัสบัตร RFID
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  ไม่บังคับ · สูงสุด 100 ตัวอักษร
-                </p>
-              </div>
-            </div>
-            <Field label="รหัส RFID" error={errors.rfid}>
-              <input
-                type="text"
-                name="rfid"
-                autoComplete="off"
-                maxLength={100}
-                disabled={isSaving}
-                className={control}
-                value={form.rfid}
-                onChange={(event) => set("rfid", event.target.value)}
-                placeholder="กรอกรหัสบัตร RFID (ถ้ามี)"
-              />
-            </Field>
-            <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              หากไม่ต้องการเปลี่ยนบัตร ให้คงค่าเดิมไว้
-              หรือเว้นว่างเพื่อล้างรหัสเมื่อกดบันทึก
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <Card
-        icon={<LockKeyhole size={20} />}
-        title="สิทธิ์และสถานะบัญชี"
-        subtitle="ตั้งค่าบทบาท ระดับสิทธิ์ สถานะบัญชี และกำหนดรหัสผ่านใหม่ให้ผู้ใช้งาน"
-      >
-        {/* ================= ROLE ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
-              <ShieldCheck size={18} />
-            </div>
-
-            <div>
-              <p className="text-xs font-extrabold text-slate-800 dark:text-white">
-                บทบาทผู้ใช้งาน
-              </p>
-              <p className="text-[11px] text-slate-400">Account Role</p>
-            </div>
-          </div>
-
-          <Field label="เลือกบทบาท" error={errors.ac_role}>
-            <AccountRoleSelect
-              value={form.ac_role}
-              onChange={(value) => set("ac_role", value)}
-              showDescription
-            />
-          </Field>
-        </div>
-
-        {/* ================= LEVEL ================= */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-              <LockKeyhole size={18} />
-            </div>
-
-            <div>
-              <p className="text-xs font-extrabold text-slate-800 dark:text-white">
-                ระดับสิทธิ์
-              </p>
-              <p className="text-[11px] text-slate-400">Permission Level</p>
-            </div>
-          </div>
-
-          <Field label="ระดับสิทธิ์ (0–100)" error={errors.level}>
-            <div className="relative">
-              <input
-                className={`${control} pr-14`}
-                type="number"
-                min={0}
-                max={100}
-                value={form.level}
-                onChange={(event) => set("level", event.target.value)}
-              />
-
-              <span className="pointer-events-none absolute top-3.5 right-3 text-xs font-bold text-indigo-500">
-                / 100
-              </span>
-            </div>
-          </Field>
-        </div>
-
-        {/* ================= ACCOUNT STATUS ================= */}
-        <div className="min-w-0 space-y-3 sm:col-span-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-sm">
-              <CheckCircle2 size={18} />
-            </div>
-
-            <div>
-              <p className="text-xs font-extrabold text-slate-800 dark:text-white">
-                สถานะบัญชี
-              </p>
-              <p className="text-[11px] text-slate-400">Account Status</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {/* ACTIVE */}
-            <button
-              type="button"
-              aria-pressed={form.ac_active === "1"}
-              onClick={() => set("ac_active", "1")}
-              className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition-all duration-200 ${
-                form.ac_active === "1"
-                  ? "border-emerald-400 bg-gradient-to-r from-emerald-50 to-teal-50 ring-2 ring-emerald-500/10 dark:border-emerald-500/40 dark:from-emerald-500/15 dark:to-teal-500/10"
-                  : "border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30 dark:border-slate-700 dark:bg-slate-900"
-              }`}
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
-                <CheckCircle2 size={22} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-800 dark:text-white">
-                  เปิดใช้งาน
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  อนุญาตให้บัญชีเข้าสู่ระบบ
-                </p>
-              </div>
-
-              {form.ac_active === "1" && (
-                <BadgeCheck size={20} className="shrink-0 text-emerald-500" />
-              )}
-            </button>
-
-            {/* INACTIVE */}
-            <button
-              type="button"
-              aria-pressed={form.ac_active === "0"}
-              onClick={() => set("ac_active", "0")}
-              className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition-all duration-200 ${
-                form.ac_active === "0"
-                  ? "border-amber-400 bg-gradient-to-r from-amber-50 to-orange-50 ring-2 ring-amber-500/10 dark:border-amber-500/40 dark:from-amber-500/15 dark:to-orange-500/10"
-                  : "border-slate-200 bg-white hover:border-amber-300 hover:bg-amber-50/30 dark:border-slate-700 dark:bg-slate-900"
-              }`}
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
-                <XCircle size={22} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-slate-800 dark:text-white">
-                  ปิดใช้งาน
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  ระงับการเข้าใช้งานบัญชี
-                </p>
-              </div>
-
-              {form.ac_active === "0" && (
-                <BadgeCheck size={20} className="shrink-0 text-amber-500" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* ================= ADMIN PASSWORD CHANGE ================= */}
-        <div className="min-w-0 space-y-4 sm:col-span-2">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
-              <KeyRound size={20} />
-            </div>
-
-            <div>
-              <h4 className="text-sm font-bold text-slate-800 dark:text-white">
-                กำหนดรหัสผ่านใหม่
-              </h4>
-              <p className="text-xs text-slate-400">Administrator · optional</p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-blue-50/80 via-white to-violet-50/80 p-4 shadow-sm sm:p-5 dark:border-indigo-500/20 dark:from-blue-500/10 dark:via-slate-900 dark:to-violet-500/10">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label
-                  htmlFor="new-password"
-                  className="text-sm font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  รหัสผ่านใหม่
-                </label>
-
-                <div className="relative">
-                  <KeyRound
-                    size={17}
-                    className="absolute top-3.5 left-3.5 text-slate-400"
-                  />
-
-                  <input
-                    id="new-password"
-                    type={showPassword ? "text" : "password"}
-                    value={newPassword}
-                    onChange={(event) => {
-                      setNewPassword(event.target.value);
-                      setPasswordError("");
-                    }}
-                    placeholder="กำหนดรหัสผ่านใหม่"
-                    autoComplete="new-password"
-                    minLength={12}
-                    disabled={isSaving}
-                    className={`${control} pr-12 pl-11`}
-                  />
-
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-3 text-slate-400 hover:text-indigo-600"
-                    aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="confirm-password"
-                  className="text-sm font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  ยืนยันรหัสผ่านใหม่
-                </label>
-
-                <div className="relative">
-                  <ShieldCheck
-                    size={17}
-                    className="absolute top-3.5 left-3.5 text-slate-400"
-                  />
-
-                  <input
-                    id="confirm-password"
-                    type={showConfirmPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(event) => {
-                      setConfirmPassword(event.target.value);
-                      setPasswordError("");
-                    }}
-                    placeholder="กรอกรหัสผ่านอีกครั้ง"
-                    autoComplete="new-password"
-                    minLength={12}
-                    disabled={isSaving}
-                    className={`${control} pr-12 pl-11`}
-                  />
-
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-3 text-slate-400 hover:text-indigo-600"
-                    aria-label={
-                      showConfirmPassword
-                        ? "ซ่อนรหัสผ่านยืนยัน"
-                        : "แสดงรหัสผ่านยืนยัน"
-                    }
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOff size={18} />
-                    ) : (
-                      <Eye size={18} />
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {passwordError && (
-              <p
-                role="alert"
-                className="mt-3 text-xs font-medium text-rose-600"
-              >
-                {passwordError}
-              </p>
-            )}
-
-            {newPassword &&
-              confirmPassword &&
-              newPassword === confirmPassword && (
-                <p className="mt-3 flex items-center gap-2 text-xs font-medium text-emerald-600">
-                  <CheckCircle2 size={16} />
-                  รหัสผ่านทั้งสองช่องตรงกัน · พร้อมบันทึก
+                  {passwordError}
                 </p>
               )}
 
-            <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 dark:border-blue-500/20 dark:bg-blue-500/10">
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                ผู้ดูแลระบบสามารถกำหนดรหัสผ่านใหม่ได้โดยไม่ต้องทราบรหัสเดิม
-                กรอกอย่างน้อย 12 ตัวอักษรและยืนยันให้ตรงกัน
-                หากเว้นว่างทั้งสองช่อง ระบบจะคงรหัสผ่านเดิมไว้
+              {newPassword &&
+                confirmPassword &&
+                newPassword === confirmPassword && (
+                  <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                    <CheckCircle2 size={15} />
+                    <span>รหัสผ่านทั้งสองช่องตรงกัน • พร้อมบันทึก</span>
+                  </p>
+                )}
+
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                หากเว้นว่างทั้งสองช่อง ระบบจะคงรหัสผ่านเดิมของผู้ใช้งานไว้
               </p>
             </div>
           </div>
         </div>
+      </FormSection>
 
-        {/* ================= SECURITY NOTE ================= */}
-        <div className="min-w-0 sm:col-span-2">
-          <div className="flex items-start gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-blue-50 via-indigo-50 to-violet-50 p-4 dark:border-indigo-500/20 dark:from-blue-500/10 dark:via-indigo-500/10 dark:to-violet-500/10">
-            <ShieldCheck
-              size={19}
-              className="mt-0.5 shrink-0 text-indigo-600 dark:text-indigo-300"
-            />
-
-            <div>
-              <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
-                ความปลอดภัยของบัญชี
-              </p>
-
-              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                การเปลี่ยนบทบาท ระดับสิทธิ์ หรือสถานะบัญชี
-                จะมีผลต่อการเข้าถึงระบบของบุคลากร กรุณาตรวจสอบข้อมูลก่อนบันทึก
-              </p>
-            </div>
-          </div>
+      {/* ======================================================
+          STICKY ACTION BAR
+      ====================================================== */}
+      <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xl shadow-slate-900/10 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/95">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              dirty ? "animate-pulse bg-amber-500" : "bg-emerald-500"
+            }`}
+          />
+          <span>
+            {dirty
+              ? "มีการแก้ไขข้อมูลที่ยังไม่ได้บันทึก"
+              : "ข้อมูลเป็นปัจจุบันแล้ว"}
+          </span>
         </div>
-      </Card>
 
-      <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl shadow-slate-900/10 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/95">
-        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          {dirty
-            ? "มีการแก้ไขข้อมูลที่ยังไม่ได้บันทึก"
-            : "ข้อมูลยังไม่มีการเปลี่ยนแปลง"}
-        </div>
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={goBack}
             disabled={isSaving}
-            className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300"
+            className="h-10.5 rounded-xl border border-slate-200 bg-white px-5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
           >
             ยกเลิก
           </button>
+
           <button
             type="submit"
             disabled={isSaving || !dirty}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10.5 items-center justify-center gap-2 rounded-xl bg-linear-to-r from-blue-600 via-indigo-600 to-teal-600 px-5 text-xs font-extrabold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? (
-              <LoaderCircle size={17} className="animate-spin" />
+              <LoaderCircle size={16} className="animate-spin" />
             ) : (
-              <Save size={17} />
+              <Save size={16} />
             )}
-            {isSaving ? "กำลังบันทึก..." : "บันทึกการเปลี่ยนแปลง"}
+            <span>
+              {isSaving ? "กำลังบันทึก..." : "บันทึกการเปลี่ยนแปลง"}
+            </span>
           </button>
         </div>
       </div>

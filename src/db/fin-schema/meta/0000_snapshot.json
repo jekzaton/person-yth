@@ -1,0 +1,519 @@
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "prevId": "",
+  "version": "5",
+  "dialect": "mysql",
+  "tables": {
+    "fin_ot": {
+      "name": "fin_ot",
+      "columns": {
+        "ot_id": {
+          "autoincrement": true,
+          "name": "ot_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ot_date_upload": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "ot_date_upload",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ot_date_pay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "ot_date_pay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_month": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_ot": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_ot",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_c11": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_c11",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "c11s_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "c11s_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "c11e_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "c11e_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_not_pracmed": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_not_pracmed",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "not_pracmeds_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "not_pracmeds_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "not_pracmede_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "not_pracmede_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_pts_a": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_pts_a",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_pts_b": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_pts_b",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ptss_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "ptss_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ptse_mpay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "ptse_mpay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_coffers": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_coffers",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_edu_child": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_edu_child",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_postmortem_exam": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_postmortem_exam",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_money_sum": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_money_sum",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_tax": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_tax",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_insurance": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_insurance",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_cooperative": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_cooperative",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_electric_water": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_electric_water",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_flat_cable": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_flat_cable",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_minimart": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_minimart",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_income_ktb": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "net_income_ktb",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_income_scb": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "net_income_scb",
+          "type": "double(10,2) unsigned",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_bank": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_bank",
+          "type": "varchar(5)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "fin_salary": {
+      "name": "fin_salary",
+      "columns": {
+        "salary_id": {
+          "autoincrement": true,
+          "name": "salary_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "salary_date_upload": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "salary_date_upload",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "salary_date_pay": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "salary_date_pay",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_month": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_salary": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_salary",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_salary_overdue": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_salary_overdue",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_pks_overdue": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_pks_overdue",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "g_salay_sum": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "g_salay_sum",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_cks": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_cks",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_pks": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_pks",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_refund": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_refund",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_cooperative": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_cooperative",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_gsb": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_gsb",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "d_money_fund": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "d_money_fund",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_income_ktb": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "net_income_ktb",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_income_scb": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "net_income_scb",
+          "type": "double(10,2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_bank": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_bank",
+          "type": "varchar(5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_type": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_type",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "permission": {
+      "name": "permission",
+      "columns": {
+        "id_permission": {
+          "autoincrement": true,
+          "name": "id_permission",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id_user_permission": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "id_user_permission",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "permission": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "permission",
+          "type": "varchar(5)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "token": {
+      "name": "token",
+      "columns": {
+        "id": {
+          "autoincrement": true,
+          "name": "id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "token",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "time_token": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "time_token",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "user_type": {
+      "name": "user_type",
+      "columns": {
+        "user_type_id": {
+          "autoincrement": true,
+          "name": "user_type_id",
+          "type": "int(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_type_name": {
+          "default": "'NULL'",
+          "autoincrement": false,
+          "name": "user_type_name",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    }
+  },
+  "views": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "tables": {},
+    "indexes": {}
+  }
+}

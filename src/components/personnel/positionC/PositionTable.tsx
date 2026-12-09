@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BriefcaseBusiness,
-  ChevronLeft,
-  ChevronRight,
+
   CircleHelp,
   ListFilter,
   Pencil,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 
 import type { PositionItem } from "@/types/positionType";
+import TablePagination from "@/components/common/TablePagination";
 
 // ======================================================
 // TYPES
@@ -32,11 +32,7 @@ interface PositionTableProps {
   onFilteredCountChange?: (count: number) => void;
 }
 
-// ======================================================
-// CONSTANTS
-// ======================================================
 
-const PAGE_SIZES = [10, 20, 50];
 
 const actionBase =
   "inline-flex min-h-9 items-center justify-center gap-2 " +
@@ -115,18 +111,13 @@ export default function PositionTable({
 
   const items = filtered.slice(startIndex, startIndex + pageSize);
 
-  const first = total === 0 ? 0 : startIndex + 1;
-  const last = Math.min(startIndex + pageSize, total);
+
 
   const updateSearch = (value: string) => {
     setSearch(value);
     setPage(1);
   };
 
-  const changePageSize = (value: number) => {
-    setPageSize(value);
-    setPage(1);
-  };
 
   // ====================================================
   // RENDER
@@ -460,75 +451,18 @@ export default function PositionTable({
             ))}
           </div>
 
-          {/* ============================================ */}
-          {/* PAGINATION */}
-          {/* ============================================ */}
-
-          <div className="flex flex-col gap-4 border-t border-gray-100 bg-gradient-to-r from-slate-50/80 via-white to-blue-50/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800 dark:from-gray-900 dark:via-gray-900 dark:to-blue-950/20">
-            {/* PAGE SIZE */}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                แสดง{" "}
-                <strong className="font-bold text-gray-800 dark:text-gray-200">
-                  {first.toLocaleString("th-TH")}–{last.toLocaleString("th-TH")}
-                </strong>{" "}
-                จาก{" "}
-                <strong className="font-bold text-blue-600 dark:text-blue-400">
-                  {total.toLocaleString("th-TH")}
-                </strong>{" "}
-                รายการ
-              </span>
-
-              <select
-                value={pageSize}
-                onChange={(e) => changePageSize(Number(e.target.value))}
-                aria-label="จำนวนรายการต่อหน้า"
-                className="min-h-9 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300"
-              >
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size} / หน้า
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* PAGE NAVIGATION */}
-
-            <div className="flex items-center justify-between gap-3 sm:justify-end">
-              <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                หน้า{" "}
-                <span className="font-bold text-gray-900 dark:text-white">
-                  {currentPage}
-                </span>
-                {" / "}
-                {totalPages}
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPage(currentPage - 1)}
-                  disabled={currentPage <= 1}
-                  aria-label="หน้าก่อนหน้า"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 shadow-sm transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-blue-500/10"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPage(currentPage + 1)}
-                  disabled={currentPage >= totalPages}
-                  aria-label="หน้าถัดไป"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 shadow-sm transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-blue-500/10"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-            </div>
-          </div>
+         <TablePagination
+  page={page}
+  pageSize={pageSize}
+  totalItems={total}
+  isLoading={isLoading}
+  itemLabel="รายการ"
+  onPageChange={setPage}
+  onPageSizeChange={(size) => {
+    setPageSize(size);
+    setPage(1);
+  }}
+/> 
         </>
       )}
     </section>

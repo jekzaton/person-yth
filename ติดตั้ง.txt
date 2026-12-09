@@ -12,3 +12,6 @@ npx drizzle-kit generate
 npx drizzle-kit generate --name=add_s_car_register
 npx drizzle-kit migrate
 echo $?
+
+รันคำสั่งดูดโครงสร้างตารางจาก finyth อัตโนมัติ
+npx drizzle-kit pull --config=drizzle.fin.config.ts

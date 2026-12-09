@@ -1,0 +1,32 @@
+services:
+  person-yth:
+    container_name: person-yth-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: person-yth-web:latest
+    restart: unless-stopped
+    ports:
+      - "2025:2025"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "2025"
+      HOSTNAME: "0.0.0.0"
+      TZ: Asia/Bangkok
+      NEXT_TELEMETRY_DISABLED: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./public/uploads:/app/public/uploads
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:2025/person-yth/ >/dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

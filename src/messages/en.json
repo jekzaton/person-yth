@@ -28,11 +28,17 @@
       "position": "ตำแหน่ง",
       "department": "หน่วยงาน",
       "person": "จัดการบุคลากร",
-      "cars" : "ลงทะเบียนรถ",
-      "carmanage" : "จัดการรถ",
-      "carbrand" : "ยี่ห้อรถ",
-      "carType" : "ประภทรถ",
+      "cars": "ลงทะเบียนรถ",
+      "carmanage": "จัดการรถ",
+      "carbrand": "ยี่ห้อรถ",
+      "carType": "ประเภทรถ",
       "positionType": "ประเภทตำแหน่ง",
+      "finProfile": "ข้อมูลการเงิน",
+      "fin": "เงินเดือน",
+      "fin-ot": "เงิน OT",
+      "carProfile": "ข้อมูลรถ",
+      "workProfile": "ข้อมูลเข้างาน",
+      "workgroup": "ข้อมูลเข้างานแผนก",
 
       "stocks": "Stocks",
       "saas": "SaaS",
@@ -56,7 +62,7 @@
       "transactions": "Transactions",
       "singleTransaction": "Single Transaction",
       "calendar": "Calendar",
-      "userProfile": "User Profile",
+      "userProfile": "โปรไฟล์ผู้ใช้",
       "task": "Task",
       "taskList": "List",
       "kanban": "Kanban",
@@ -871,5 +877,3 @@
     }
   }
 }
-
-
