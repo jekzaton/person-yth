@@ -1,0 +1,43 @@
+services:
+  person-yth:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://yth.moph.go.th}
+
+    image: person-yth:latest
+    container_name: person-yth
+
+    ports:
+      - "2025:3000"
+
+    env_file:
+      - .env
+
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      TZ: Asia/Bangkok
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://yth.moph.go.th}
+
+    volumes:
+      - ./public/uploads:/app/public/uploads
+      - ./public/images/user:/app/public/images/user
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/person-yth/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+    restart: unless-stopped
