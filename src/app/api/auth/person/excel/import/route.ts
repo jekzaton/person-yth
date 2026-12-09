@@ -49,7 +49,11 @@ type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 type ImportRowValues = Record<ImportColumn, string>;
 
 type ImportPerson = {
+<<<<<<< HEAD
   rowNumber: number;
+=======
+  // IMPORTANT: Retain ac_id from Excel instead of MySQL AUTO_INCREMENT.
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   ac_id: number;
   ac_cid: string;
   ac_hn: string | null;
@@ -191,6 +195,10 @@ function parseBirthday(value: string, row: number): string | null {
   return value;
 }
 
+<<<<<<< HEAD
+=======
+// Preserve the existing import username convention.
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 function generateUsername(acId: number, psId: number): string {
   return `u${String(acId).padStart(3, "0")}${String(psId).padStart(3, "0")}`;
 }
@@ -266,7 +274,10 @@ function parsePerson(values: ImportRowValues, row: ExcelJS.Row): ImportPerson {
   }
 
   return {
+<<<<<<< HEAD
     rowNumber,
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     ac_id: acId,
     ac_cid: values.ac_cid,
     ac_hn: textOrNull(values.ac_hn),
@@ -364,7 +375,11 @@ export async function POST(request: NextRequest) {
         if (!hasData) return;
         total++;
 
+<<<<<<< HEAD
         // ข้ามแถวที่เลขบัตรประชาชนซ้ำภายในไฟล์ Excel
+=======
+        // Keep original duplicate CID skip semantics.
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
         const cid = values.ac_cid;
         if (validCidChecksum(cid) && seenCids.has(cid)) {
           duplicateInFile++;
@@ -373,8 +388,16 @@ export async function POST(request: NextRequest) {
 
         const person = parsePerson(values, row);
         if (seenIds.has(person.ac_id)) {
+<<<<<<< HEAD
           duplicateInFile++;
           return;
+=======
+          rowError(
+            rowNumber,
+            "ac_id",
+            `พบ ac_id ${person.ac_id} ซ้ำในไฟล์ Excel`,
+          );
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
         }
         seenIds.add(person.ac_id);
         seenCids.add(person.ac_cid);
@@ -392,13 +415,19 @@ export async function POST(request: NextRequest) {
             errors.push({
               row: rowNumber,
               field: "unknown",
+<<<<<<< HEAD
               message: error instanceof Error ? error.message : "ข้อมูลไม่ถูกต้อง",
+=======
+              message:
+                error instanceof Error ? error.message : "ข้อมูลไม่ถูกต้อง",
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
             });
           }
         }
       }
     });
 
+<<<<<<< HEAD
     // 1. ตรวจสอบ ac_cid และ ac_id ที่มีอยู่แล้วในฐานข้อมูล (เพื่อข้ามข้อมูลซ้ำและนำเข้าเฉพาะข้อมูลใหม่)
     const existingCids = new Set<string>();
     const existingIds = new Set<number>();
@@ -455,6 +484,28 @@ export async function POST(request: NextRequest) {
       newAccounts.push(person);
     }
 
+=======
+    // Find existing CIDs and skip those rows; do not mutate existing people.
+    const existingCids = new Set<string>();
+    for (let i = 0; i < accounts.length; i += LOOKUP_BATCH_SIZE) {
+      const batch = accounts.slice(i, i + LOOKUP_BATCH_SIZE);
+      const existing = await db
+        .select({ ac_cid: tblAccount.ac_cid })
+        .from(tblAccount)
+        .where(
+          inArray(
+            tblAccount.ac_cid,
+            batch.map((person) => person.ac_cid),
+          ),
+        );
+      for (const item of existing) existingCids.add(item.ac_cid);
+    }
+
+    const newAccounts = accounts.filter(
+      (person) => !existingCids.has(person.ac_cid),
+    );
+    const duplicateInDatabase = accounts.length - newAccounts.length;
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const skipped = duplicateInFile + duplicateInDatabase;
 
     if (newAccounts.length === 0) {
@@ -470,11 +521,16 @@ export async function POST(request: NextRequest) {
       };
       return jsonResponse({
         success: true,
+<<<<<<< HEAD
         message: `ตรวจสอบ ${total} รายการ ไม่พบข้อมูลใหม่ที่ต้องนำเข้า (ข้ามข้อมูลซ้ำ ${skipped} รายการ, ข้อมูลไม่ถูกต้อง ${invalid} รายการ)`,
+=======
+        message: `ตรวจสอบ ${total} รายการ ข้ามข้อมูลซ้ำ ${skipped} รายการ ข้อมูลไม่ถูกต้อง ${invalid} รายการ`,
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
         data: result,
       });
     }
 
+<<<<<<< HEAD
     // 3. เตรียมรหัสผ่านเริ่มต้นและบันทึกเฉพาะบุคลากรใหม่เข้าฐานข้อมูล
     const prepared: Array<
       Omit<ImportPerson, "rowNumber"> & { ac_password: string }
@@ -483,6 +539,43 @@ export async function POST(request: NextRequest) {
       const { rowNumber: _rowNumber, ...personData } = person;
       prepared.push({
         ...personData,
+=======
+    // Reject the entire import if any NEW account ID conflicts with an existing ID.
+    // This prevents overwriting another person's record.
+    const existingIds = new Set<number>();
+    for (let i = 0; i < newAccounts.length; i += LOOKUP_BATCH_SIZE) {
+      const batch = newAccounts.slice(i, i + LOOKUP_BATCH_SIZE);
+      const existing = await db
+        .select({ ac_id: tblAccount.ac_id })
+        .from(tblAccount)
+        .where(
+          inArray(
+            tblAccount.ac_id,
+            batch.map((person) => person.ac_id),
+          ),
+        );
+      for (const item of existing) existingIds.add(item.ac_id);
+    }
+    if (existingIds.size > 0) {
+      const conflicts = [...existingIds].sort((a, b) => a - b).slice(0, 20);
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "ไม่สามารถนำเข้าได้ เนื่องจาก ac_id ใน Excel ซ้ำกับข้อมูลที่มีอยู่ใน MySQL",
+          data: { conflictingIds: conflicts, totalConflicts: existingIds.size },
+        },
+        409,
+      );
+    }
+
+    // Keep the existing imported-account defaults. For production, replace
+    // CID-based initial passwords with securely generated temporary passwords.
+    const prepared: Array<ImportPerson & { ac_password: string }> = [];
+    for (const person of newAccounts) {
+      prepared.push({
+        ...person,
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
         ac_password: await bcrypt.hash(person.ac_cid, 10),
       });
     }
@@ -493,6 +586,10 @@ export async function POST(request: NextRequest) {
         const temporaryUsername = `i_${randomUUID().replace(/-/g, "")}`;
         const insertValues = {
           ...person,
+<<<<<<< HEAD
+=======
+          // Explicitly INSERT the Excel ID, not a new AUTO_INCREMENT value.
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
           ac_id: acId,
           ac_birthday:
             person.ac_birthday as typeof tblAccount.$inferInsert.ac_birthday,
@@ -502,6 +599,10 @@ export async function POST(request: NextRequest) {
           ac_role: "user" as const,
         } satisfies typeof tblAccount.$inferInsert;
 
+<<<<<<< HEAD
+=======
+        // Exactly one insert per person. Duplicate IDs/CIDs cause rollback.
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
         await tx.insert(tblAccount).values(insertValues);
 
         const username = generateUsername(acId, person.ps_id);

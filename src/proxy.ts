@@ -1,20 +1,43 @@
 import createMiddleware from "next-intl/middleware";
 import { jwtVerify } from "jose";
 import { type NextRequest, NextResponse } from "next/server";
+<<<<<<< HEAD
 import { routing } from "./i18n/routing";
 
+=======
+
+import { routing } from "./i18n/routing";
+
+// ======================================================
+// CONFIG
+// ======================================================
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 const intlMiddleware = createMiddleware(routing);
 
 const BASE_PATH = "/person-yth";
 const COOKIE_NAME = "person_yth_token";
 const LOGIN_PATH = "/";
 const DEFAULT_AUTH_PATH = "/profile";
+<<<<<<< HEAD
+=======
+
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 const JWT_ISSUER = "person-yth";
 const JWT_AUDIENCE = "person-yth-users";
 const LOCALES: readonly string[] = routing.locales;
 
+<<<<<<< HEAD
 function stripBasePath(pathname: string): string {
   if (pathname === BASE_PATH) return "/";
+=======
+// ======================================================
+// PATH HELPERS
+// ======================================================
+function stripBasePath(pathname: string): string {
+  if (pathname === BASE_PATH) {
+    return "/";
+  }
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   if (pathname.startsWith(`${BASE_PATH}/`)) {
     return pathname.slice(BASE_PATH.length) || "/";
   }
@@ -28,19 +51,31 @@ function normalizePathname(pathname: string): {
   const path = stripBasePath(pathname);
   const segments = path.split("/").filter(Boolean);
   const firstSegment = segments[0];
+<<<<<<< HEAD
+=======
+
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   const locale =
     firstSegment && LOCALES.includes(firstSegment) ? firstSegment : null;
   const remainingSegments = locale ? segments.slice(1) : segments;
   const normalizedPath =
     remainingSegments.length > 0 ? `/${remainingSegments.join("/")}` : "/";
 
+<<<<<<< HEAD
   return { pathname: normalizedPath, locale };
+=======
+  return {
+    pathname: normalizedPath,
+    locale,
+  };
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 }
 
 function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
 
+<<<<<<< HEAD
 function resolveRequestOrigin(request: NextRequest): string {
   const forwardedHost = request.headers
     .get("x-forwarded-host")
@@ -76,6 +111,16 @@ function shouldUseSecureCookie(request: NextRequest): boolean {
 async function verifyAuth(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get(COOKIE_NAME)?.value;
   if (!token) return false;
+=======
+// ======================================================
+// AUTHENTICATION
+// ======================================================
+async function verifyAuth(request: NextRequest): Promise<boolean> {
+  const token = request.cookies.get(COOKIE_NAME)?.value;
+  if (!token) {
+    return false;
+  }
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 
   const secret = process.env.JWT_SECRET;
   if (!secret) {
@@ -115,6 +160,12 @@ async function verifyAuth(request: NextRequest): Promise<boolean> {
   }
 }
 
+<<<<<<< HEAD
+=======
+// ======================================================
+// REDIRECT
+// ======================================================
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 function redirectTo(
   request: NextRequest,
   destination: string,
@@ -126,18 +177,33 @@ function redirectTo(
       ? `${BASE_PATH}${localePrefix || "/"}`
       : `${BASE_PATH}${localePrefix}${destination}`;
 
+<<<<<<< HEAD
   const origin = resolveRequestOrigin(request);
   const url = new URL(target, origin);
+=======
+  const url = new URL(target, request.url);
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   url.search = "";
   return NextResponse.redirect(url);
 }
 
+<<<<<<< HEAD
 function clearAuthCookie(request: NextRequest, response: NextResponse): void {
+=======
+// ======================================================
+// CLEAR AUTH COOKIE
+// ======================================================
+function clearAuthCookie(response: NextResponse): void {
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   response.cookies.set({
     name: COOKIE_NAME,
     value: "",
     httpOnly: true,
+<<<<<<< HEAD
     secure: shouldUseSecureCookie(request),
+=======
+    secure: process.env.NODE_ENV === "production",
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     sameSite: "lax",
     path: BASE_PATH,
     maxAge: 0,
@@ -145,20 +211,39 @@ function clearAuthCookie(request: NextRequest, response: NextResponse): void {
   });
 }
 
+<<<<<<< HEAD
 export default async function proxy(request: NextRequest) {
   const { pathname, locale } = normalizePathname(request.nextUrl.pathname);
 
+=======
+// ======================================================
+// MAIN PROXY
+// ======================================================
+export default async function proxy(request: NextRequest) {
+  const { pathname, locale } = normalizePathname(request.nextUrl.pathname);
+
+  // 1. API ROUTES (ให้ API จัดการสิทธิ์เองด้วย requireAuth)
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   if (isApiPath(pathname)) {
     return NextResponse.next();
   }
 
+<<<<<<< HEAD
   const authenticated = await verifyAuth(request);
   const isLoginPage = pathname === LOGIN_PATH || pathname === "/signin";
 
+=======
+  // 2. AUTHENTICATION CHECK
+  const authenticated = await verifyAuth(request);
+  const isLoginPage = pathname === LOGIN_PATH;
+
+  // เข้าสู่ระบบแล้ว -> ห้ามอยู่หน้า Login ให้ไปหน้า /profile ทันที
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   if (authenticated && isLoginPage) {
     return redirectTo(request, DEFAULT_AUTH_PATH, locale);
   }
 
+<<<<<<< HEAD
   if (!authenticated && !isLoginPage) {
     const response = redirectTo(request, LOGIN_PATH, locale);
     clearAuthCookie(request, response);
@@ -168,6 +253,22 @@ export default async function proxy(request: NextRequest) {
   return intlMiddleware(request);
 }
 
+=======
+  // ยังไม่เข้าสู่ระบบ -> ห้ามเข้าหน้าภายใน (รวมถึง /profile) ให้กลับหน้า Login
+  if (!authenticated && !isLoginPage) {
+    const response = redirectTo(request, LOGIN_PATH, locale);
+    clearAuthCookie(response);
+    return response;
+  }
+
+  // 3. NEXT-INTL MIDDLEWARE
+  return intlMiddleware(request);
+}
+
+// ======================================================
+// MATCHER
+// ======================================================
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 export const config = {
   matcher: ["/", "/((?!api|_next|_vercel|.*\\..*).*)"],
 };

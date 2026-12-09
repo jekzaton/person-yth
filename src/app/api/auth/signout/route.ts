@@ -19,6 +19,10 @@ export async function POST() {
       { status: 200 },
     );
 
+<<<<<<< HEAD
+=======
+    // Prevent caching
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     response.headers.set("Cache-Control", "no-store");
 
     // ==================================================
@@ -29,7 +33,10 @@ export async function POST() {
       ...AUTH_COOKIE_OPTIONS,
       name: AUTH_COOKIE_NAME,
       value: "",
+<<<<<<< HEAD
       secure: process.env.COOKIE_SECURE === "true",
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
       maxAge: 0,
       expires: new Date(0),
     });

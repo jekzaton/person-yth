@@ -12,15 +12,21 @@ import {
   fetchProviderProfile,
   hashCidSha256,
   ProviderAuthError,
+<<<<<<< HEAD
   resolveProviderRedirectUri,
   resolveRequestOrigin,
   shouldUseSecureCookie,
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 } from "@/lib/provider-id";
 
 const BASE_PATH = "/person-yth";
 const COOKIE_NAME = "person_yth_token";
 const STATE_COOKIE_NAME = "provider_oauth_state";
+<<<<<<< HEAD
 const REDIRECT_COOKIE_NAME = "provider_oauth_redirect";
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 const JWT_ISSUER = "person-yth";
 const JWT_AUDIENCE = "person-yth-users";
 
@@ -28,12 +34,19 @@ function redirectWithError(
   request: NextRequest,
   errorCode: string,
 ): NextResponse {
+<<<<<<< HEAD
   const origin = resolveRequestOrigin(request);
   const url = new URL(`${BASE_PATH}/`, origin);
   url.searchParams.set("auth_error", errorCode);
   const res = NextResponse.redirect(url);
   res.cookies.delete({ name: STATE_COOKIE_NAME, path: BASE_PATH });
   res.cookies.delete({ name: REDIRECT_COOKIE_NAME, path: BASE_PATH });
+=======
+  const url = new URL(`${BASE_PATH}/`, request.url);
+  url.searchParams.set("auth_error", errorCode);
+  const res = NextResponse.redirect(url);
+  res.cookies.delete({ name: STATE_COOKIE_NAME, path: BASE_PATH });
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   return res;
 }
 
@@ -60,6 +73,10 @@ async function saveUserProviderId(
       WHERE \`ac_id\` = ${accountId}
     `);
   } catch (err) {
+<<<<<<< HEAD
+=======
+    // ไม่ให้การอัปเดตคอลัมน์ขัดขวางการเข้าสู่ระบบของผู้ใช้
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     console.error("[SAVE PROVIDER_ID WARNING]", err);
   }
 }
@@ -69,10 +86,15 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const returnedState = searchParams.get("state");
   const savedState = request.cookies.get(STATE_COOKIE_NAME)?.value;
+<<<<<<< HEAD
   const savedRedirectUri =
     request.cookies.get(REDIRECT_COOKIE_NAME)?.value ||
     resolveProviderRedirectUri(request);
 
+=======
+
+  // 1. ตรวจสอบ code และ state ป้องกัน CSRF
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   if (!code) {
     return redirectWithError(request, "MISSING_CODE");
   }
@@ -82,8 +104,13 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+<<<<<<< HEAD
     // 1. แลก Token โดยใช้ redirect_uri ตัวเดียวกับตอนเริ่มต้นอัตโนมัติ
     const healthToken = await exchangeHealthIdToken(code, savedRedirectUri);
+=======
+    // 2. แลก Token ตามคู่มือ Health ID -> Provider ID -> Profile
+    const healthToken = await exchangeHealthIdToken(code);
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const providerToken = await exchangeProviderIdToken(healthToken);
     const profile = await fetchProviderProfile(providerToken);
 
@@ -91,7 +118,11 @@ export async function GET(request: NextRequest) {
       return redirectWithError(request, "MISSING_HASH_CID");
     }
 
+<<<<<<< HEAD
     // 2. ค้นหาบุคลากรใน tblAccount โดยเทียบ SHA-256(ac_cid) === profile.hash_cid
+=======
+    // 3. ค้นหาบุคลากรใน tblAccount โดยเทียบ SHA-256(ac_cid) === profile.hash_cid
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const targetHash = profile.hash_cid.trim().toLowerCase();
     const accounts = await db
       .select({
@@ -115,10 +146,17 @@ export async function GET(request: NextRequest) {
       return redirectWithError(request, "ACCOUNT_DISABLED");
     }
 
+<<<<<<< HEAD
     // 3. บันทึกสถานะ Provider ID ลงฐานข้อมูล
     await saveUserProviderId(matchedUser.ac_id, profile.provider_id);
 
     // 4. สร้าง JWT
+=======
+    // 4. บันทึกสถานะ Provider ID ลงฐานข้อมูลเพื่อแสดงไอคอนและนับจำนวนในหน้าจัดการบุคลากร
+    await saveUserProviderId(matchedUser.ac_id, profile.provider_id);
+
+    // 5. สร้าง JWT ให้ตรงตามเงื่อนไข verifyAuth() ใน src/proxy.ts
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const secret = process.env.JWT_SECRET;
     if (!secret || secret.length < 32) {
       throw new Error("JWT_SECRET is missing or shorter than 32 characters");
@@ -146,16 +184,22 @@ export async function GET(request: NextRequest) {
       .setExpirationTime("8h")
       .sign(encodedSecret);
 
+<<<<<<< HEAD
     // 5. ตั้งค่า Cookie และ Redirect เข้าหน้า Profile ตาม Origin จริง
     const origin = resolveRequestOrigin(request);
     const secureCookie = shouldUseSecureCookie(request);
     const successUrl = new URL(`${BASE_PATH}/profile`, origin);
+=======
+    // 6. ตั้งค่า Cookie และ Redirect เข้าหน้า Profile
+    const successUrl = new URL(`${BASE_PATH}/profile`, request.url);
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const response = NextResponse.redirect(successUrl);
 
     response.cookies.set({
       name: COOKIE_NAME,
       value: jwt,
       httpOnly: true,
+<<<<<<< HEAD
       secure: secureCookie,
       sameSite: "lax",
       path: BASE_PATH,
@@ -164,6 +208,15 @@ export async function GET(request: NextRequest) {
 
     response.cookies.delete({ name: STATE_COOKIE_NAME, path: BASE_PATH });
     response.cookies.delete({ name: REDIRECT_COOKIE_NAME, path: BASE_PATH });
+=======
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: BASE_PATH,
+      maxAge: 60 * 60 * 8, // 8 ชั่วโมง
+    });
+
+    response.cookies.delete({ name: STATE_COOKIE_NAME, path: BASE_PATH });
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 
     return response;
   } catch (error) {

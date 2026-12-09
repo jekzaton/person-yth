@@ -29,7 +29,10 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+<<<<<<< HEAD
 .env.example
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 
 # vercel
 .vercel

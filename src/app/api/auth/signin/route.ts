@@ -142,8 +142,25 @@ export async function POST(request: NextRequest) {
     // ==================================================
     // 6. CREATE JWT
     // ==================================================
+<<<<<<< HEAD
     step = "CREATE_JWT";
 
+=======
+    // ใช้ Helper เดียวกับ auth.ts และ proxy.ts
+    step = "CREATE_JWT";
+
+    // console.log("[SIGNIN JWT CHECK]", {
+    //   acIdValid: Number.isSafeInteger(account.ac_id),
+    //   cidValid: /^\d{13}$/.test(account.ac_cid),
+    //   role: account.ac_role,
+    //   level: account.level,
+    //   active: account.ac_active,
+    //   secretConfigured: Boolean(process.env.JWT_SECRET),
+    //   secretLength: new TextEncoder().encode(process.env.JWT_SECRET ?? "")
+    //     .length,
+    // });
+
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const token = await createAuthToken({
       ac_id: account.ac_id,
       ac_cid: account.ac_cid,
@@ -184,10 +201,14 @@ export async function POST(request: NextRequest) {
     // 8. SET HTTPONLY COOKIE
     // ==================================================
     step = "SET_COOKIE";
+<<<<<<< HEAD
     response.cookies.set(AUTH_COOKIE_NAME, token, {
       ...AUTH_COOKIE_OPTIONS,
       secure: process.env.COOKIE_SECURE === "true",
     });
+=======
+    response.cookies.set(AUTH_COOKIE_NAME, token, AUTH_COOKIE_OPTIONS);
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 
     return response;
   } catch (error) {

@@ -1,9 +1,12 @@
 // src/lib/provider-id.ts
 import crypto from "crypto";
+<<<<<<< HEAD
 import type { NextRequest } from "next/server";
 
 const BASE_PATH = "/person-yth";
 const CALLBACK_PATH = `${BASE_PATH}/api/auth/provider/callback`;
+=======
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
 
 export interface ProviderProfile {
   account_id: string;
@@ -37,6 +40,7 @@ export class ProviderAuthError extends Error {
   }
 }
 
+<<<<<<< HEAD
 /** ตรวจจับ Origin จริงของเว็บอัตโนมัติ (รองรับทั้ง https://yth.moph.go.th และ http://172.16.101.22:2025) */
 export function resolveRequestOrigin(request?: NextRequest): string {
   if (request) {
@@ -108,6 +112,21 @@ export function buildHealthIdAuthUrl(
       "ยังไม่ได้ตั้งค่า Health ID ในระบบ",
       500,
     );
+=======
+/** แปลงเลขบัตรประชาชน 13 หลักเป็น SHA-256 hex (ตัวพิมพ์เล็ก) เพื่อเทียบกับ hash_cid[span_4](start_span)[span_4](end_span) */
+export function hashCidSha256(cid: string): string {
+  return crypto.createHash("sha256").update(cid.trim()).digest("hex").toLowerCase();
+}
+
+/** 1. สร้าง URL สำหรับ Redirect ไปหน้า Login Health ID[span_5](start_span)[span_5](end_span) */
+export function buildHealthIdAuthUrl(state: string): string {
+  const baseUrl = process.env.HEALTH_ID_URL;
+  const clientId = process.env.HEALTH_ID_CLIENT_ID;
+  const redirectUri = process.env.HEALTH_ID_REDIRECT_URI;
+
+  if (!baseUrl || !clientId || !redirectUri) {
+    throw new ProviderAuthError("CONFIG_MISSING", "ยังไม่ได้ตั้งค่า Health ID ในระบบ", 500);
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   }
 
   const url = new URL(`${baseUrl}/oauth/redirect`);
@@ -119,6 +138,7 @@ export function buildHealthIdAuthUrl(
   return url.toString();
 }
 
+<<<<<<< HEAD
 /** 2. นำ code ไปแลก Health ID Access Token (x-www-form-urlencoded) */
 export async function exchangeHealthIdToken(
   code: string,
@@ -131,6 +151,15 @@ export async function exchangeHealthIdToken(
     grant_type: "authorization_code",
     code,
     redirect_uri: redirectUri,
+=======
+/** 2. นำ code ไปแลก Health ID Access Token (x-www-form-urlencoded)[span_6](start_span)[span_6](end_span) */
+export async function exchangeHealthIdToken(code: string): Promise<string> {
+  const baseUrl = process.env.HEALTH_ID_URL!;
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: process.env.HEALTH_ID_REDIRECT_URI!,
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     client_id: process.env.HEALTH_ID_CLIENT_ID!,
     client_secret: process.env.HEALTH_ID_CLIENT_SECRET!,
   });
@@ -156,10 +185,15 @@ export async function exchangeHealthIdToken(
   return accessToken;
 }
 
+<<<<<<< HEAD
 /** 3. นำ Health ID Token ไปขอ Provider ID Access Token */
 export async function exchangeProviderIdToken(
   healthAccessToken: string,
 ): Promise<string> {
+=======
+/** 3. นำ Health ID Token ไปขอ Provider ID Access Token[span_7](start_span)[span_7](end_span) */
+export async function exchangeProviderIdToken(healthAccessToken: string): Promise<string> {
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   const providerUrl = process.env.PROVIDER_ID_URL!;
   const res = await fetch(`${providerUrl}/api/v1/services/token`, {
     method: "POST",
@@ -177,14 +211,22 @@ export async function exchangeProviderIdToken(
   const providerToken = json?.data?.access_token;
 
   if (!res.ok || !providerToken) {
+<<<<<<< HEAD
+=======
+    // 400 = "This user has not provider id[span_8](start_span)"[span_8](end_span)
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
     const isNotProvider = res.status === 400;
     throw new ProviderAuthError(
       isNotProvider ? "NO_PROVIDER_ID" : "PROVIDER_TOKEN_FAILED",
       isNotProvider
         ? "บัญชี Health ID ของท่านยังไม่ได้ลงทะเบียน Provider ID"
+<<<<<<< HEAD
         : json?.message_th ||
             json?.message ||
             "ไม่สามารถขอ Token จาก Provider ID ได้",
+=======
+        : json?.message_th || json?.message || "ไม่สามารถขอ Token จาก Provider ID ได้",
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
       res.status,
     );
   }
@@ -192,10 +234,15 @@ export async function exchangeProviderIdToken(
   return providerToken;
 }
 
+<<<<<<< HEAD
 /** 4. ดึงข้อมูลส่วนตัวและสังกัดจาก Provider ID */
 export async function fetchProviderProfile(
   providerAccessToken: string,
 ): Promise<ProviderProfile> {
+=======
+/** 4. ดึงข้อมูลส่วนตัวและสังกัดจาก Provider ID[span_9](start_span)[span_9](end_span) */
+export async function fetchProviderProfile(providerAccessToken: string): Promise<ProviderProfile> {
+>>>>>>> 0c5445081be5cc943a5e7ed7c77a6e0bc0295e15
   const providerUrl = process.env.PROVIDER_ID_URL!;
   const url = new URL(`${providerUrl}/api/v1/services/profile`);
   url.searchParams.set("moph_idp_permission", "1");
