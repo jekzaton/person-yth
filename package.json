@@ -59,6 +59,9 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
+    "next-intl": {
+      "next": "$next"
+    },
     "@react-jvectormap/core": {
       "react": "^16.8.0 || ^17 || ^18 || ^19",
       "react-dom": "^16.8.0 || ^17 || ^18 || ^19"
